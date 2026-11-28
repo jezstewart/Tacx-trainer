@@ -15,7 +15,8 @@ There is nothing to install and no build step. The whole app is one file, `index
 - Keeps a record for each rider: a gradient scale, rider weight and bike weight, plus a history of rides
 - Exports rides as FIT files (virtual rides) and as CSV, and backs up all records
 - Has a full-screen ride display with large numbers over the map and elevation graph
-- Has an optional 3D view with real terrain, 3D buildings, roads, relief shading, vineyards and orchards, and a sky, seen from a camera that follows you along the route
+- Has an optional 3D view with real terrain, 3D buildings, roads, relief shading, vineyards and orchards, forest texture, and a sky, seen from a camera that follows you along the route
+- Has an **Appearance** panel to change the size, colour and opacity of the ride screen numbers, the 3D camera, and which scenery is shown
 
 ## What you need
 
@@ -65,6 +66,16 @@ Press **Ride screen** for a full-screen display. It shows power, cadence, gradie
 
 Each saved ride shows in a table, with a **FIT** button to download it and a **Delete** button. **Export rides (CSV)** saves the table for the selected rider. **Back up all riders** and **Restore backup** save and reload every rider's summary records.
 
+**Appearance panel**
+
+On the ride screen, press **Appearance** to open the panel. Changes apply straight away.
+
+- **Top and bottom numbers:** size, opacity and colour, a separate colour for power, and a switch for colouring the gradient by steepness. The **Default**, **Night** and **High contrast** presets set these in one go.
+- **3D camera:** tilt, zoom, how far ahead the camera looks, where the rider sits on screen, how fast the camera turns, and how much the hills are exaggerated.
+- **3D scenery:** switches for buildings, vineyards and orchards, forest texture and relief shading, and an experimental switch for 3D trees beside the road.
+
+These settings are saved on the device and are the same for every rider. **Reset all** returns everything to the defaults.
+
 ## Where your data is kept
 
 Everything is stored in the browser on the device you use (local storage). Nothing is sent to a server of mine, and there is no account.
@@ -102,7 +113,7 @@ The page uses the Tacx FE-C over Bluetooth service.
 - Very large GPX files, such as one of about 7.6 MB, still fail with a "maximum call stack size exceeded" error. A first fix was not enough.
 - FIT export has been checked with a standard FIT reader, but I have not yet confirmed an upload to Strava or Garmin Connect.
 - The 3D view has not yet been tried on a trainer ride. It needs WebGL, which some browsers, including some on a Raspberry Pi, do not provide.
-- Planned: an appearance tab to change the size, colour and opacity of the ride screen numbers, camera settings for the 3D view, and more scenery such as trees.
+- The **3D trees** switch is experimental. Trees are only placed beside the road where the map shows forest, and they may appear late or not at all. The forest texture is the more reliable way to show woodland.
 - Planned: a ride-along video mode that plays a filmed route in step with your speed.
 
 ## Credits and licences

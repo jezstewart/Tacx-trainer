@@ -56,19 +56,33 @@
   .bnums.n1 .bt { grid-column:span 3; }
   .bt { padding:2px 10px 4px; min-width:0; }
   .bl { color:#d5dde3; font-size:clamp(.8rem,2.4vh,1.3rem); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .bv { font-weight:700; line-height:1.05; font-variant-numeric:tabular-nums; white-space:nowrap; font-size:min(9vh,7vw); }
-  #bPower { color:var(--accent); }
+  .bv { font-weight:700; line-height:1.05; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .bnums .bv { font-size:calc(min(9vh,7vw)*var(--top-size,1)); color:var(--top-color,#fff); }
+  .bbar .bv { font-size:calc(min(9vh,7vw)*var(--bot-size,1)); }
+  .bnums { opacity:var(--top-op,1); }
+  #bPower { color:var(--pow-color,var(--accent)); }
   #big #mapBar { position:absolute; left:10px; bottom:10px; z-index:1100; background:rgba(0,0,0,.55); padding:2px 10px; border-radius:10px; }
   .bbar { position:absolute; left:8px; right:8px; bottom:8px; z-index:1100; display:flex; flex-wrap:wrap; align-items:flex-end; gap:6px 18px; pointer-events:none; text-shadow:0 0 3px rgba(0,0,0,.55); }
-  .bbar .bv { color:rgba(255,255,255,.6); }
+  .bbar .bv { color:var(--bot-color,#fff); }
+  .bbar .bt { opacity:var(--bot-op,.6); }
   .bbar .bl { color:rgba(213,221,227,.65); }
   .bbtns { margin-left:auto; display:flex; gap:10px; pointer-events:auto; text-shadow:none; }
   .bbtns button { color:#14181c; font-weight:600; border:0; }
+  #bLook { background:#cfd8df; }
   #bStart { background:var(--accent); }
   #bFinish { background:var(--good); }
   #bExit { background:var(--bad); }
   #plMap { height:420px; margin-top:12px; border-radius:8px; border:1px solid var(--line); }
   #builder label { display:inline-flex; align-items:center; gap:8px; min-height:48px; }
+  #look { position:absolute; top:0; right:0; bottom:0; width:min(420px,92vw); z-index:1300; background:rgba(15,19,23,.94); border-left:1px solid #333; display:flex; flex-direction:column; }
+  .lookHead { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid #333; }
+  #lookBody { overflow:auto; padding:4px 14px 24px; }
+  #lookBody h3 { font-size:.95rem; margin:16px 0 4px; color:var(--accent); }
+  .lookRow { display:flex; align-items:center; gap:10px; min-height:44px; }
+  .lookRow span { flex:0 0 42%; }
+  .lookRow input[type=range] { flex:1 1 auto; min-height:32px; }
+  .lookRow output { flex:0 0 56px; text-align:right; color:#9aa7b2; }
+  .lookRow input[type=color] { width:56px; height:36px; padding:0; border:1px solid #444; background:none; }
   #profRow label { display:inline-flex; align-items:center; gap:8px; }
   #mapBar label { display:inline-flex; align-items:center; gap:8px; min-height:48px; }
   input[type=checkbox] { width:22px; height:22px; accent-color:var(--accent); }
@@ -230,9 +244,16 @@
     <div class="bbtns">
       <button id="bStart" class="primary">Start ride</button>
       <button id="bFinish">Finish &amp; save</button>
+      <button id="bLook">Appearance</button>
       <button id="bExit">Exit</button>
     </div>
     </div>
+  </div>
+  <div id="look" hidden>
+    <div class="lookHead"><strong>Appearance</strong><span class="row"><button id="lookReset">Reset all</button><button id="lookClose" class="primary">Done</button></span></div>
+    <div class="row" style="padding:8px 14px"><span>Presets</span>
+      <button class="lookPre" data-p="def">Default</button><button class="lookPre" data-p="night">Night</button><button class="lookPre" data-p="hc">High contrast</button></div>
+    <div id="lookBody"></div>
   </div>
 </div>
 
@@ -824,14 +845,21 @@ function m3Scenery(){
     m3.addLayer({id:'vineyard',type:'fill',source:vsrc,'source-layer':'landcover',
       filter:['in',['get','subclass'],['literal',['vineyard','orchard']]],
       paint:{'fill-pattern':'vine'}},firstLine);
+    const t=document.createElement('canvas'); t.width=t.height=32;
+    const q=t.getContext('2d'); q.fillStyle='#3d7a43'; q.fillRect(0,0,32,32);
+    [[6,7,6,'#2f6a38'],[22,9,7,'#4f8f52'],[12,22,7,'#2f6a38'],[27,26,5,'#4f8f52']].forEach(([x,y,r,c])=>{ q.fillStyle=c; q.beginPath(); q.arc(x,y,r,0,7); q.fill(); });
+    m3.addImage('canopy',q.getImageData(0,0,32,32),{pixelRatio:1});
+    m3.addLayer({id:'forest',type:'fill',source:vsrc,'source-layer':'landcover',
+      filter:['==',['get','class'],'wood'],paint:{'fill-pattern':'canopy','fill-opacity':0.95}},firstLine);
   }
   try{ m3.setSky({'sky-color':'#7fb8ea','sky-horizon-blend':0.6,'horizon-color':'#e3edf5','horizon-fog-blend':0.7,'fog-color':'#e3edf5','fog-ground-blend':0.4}); }catch(e){}
 }
 function m3Mode(topo){
   m3Topo=topo;
-  m3VecIds.concat(['hillshade','vineyard']).forEach(id=>{ if(m3.getLayer(id)) m3.setLayoutProperty(id,'visibility',topo?'none':'visible'); });
+  m3VecIds.concat(['hillshade','vineyard','forest','trees']).forEach(id=>{ if(m3.getLayer(id)) m3.setLayoutProperty(id,'visibility',topo?'none':'visible'); });
   m3.setLayoutProperty('topo','visibility',topo?'visible':'none');
   $('big3dStyle').textContent=topo?'Detailed':'Topo';
+  if(!topo) m3ApplyScenery();
 }
 function m3Init(){
   if(m3) return true;
@@ -850,12 +878,14 @@ function m3Init(){
     m3.addSource('route',{type:'geojson',data:m3Line([])});
     m3.addSource('done',{type:'geojson',data:m3Line([])});
     m3.addSource('me',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+    m3.addSource('trees',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+    m3.addLayer({id:'trees',type:'fill-extrusion',source:'trees',paint:{'fill-extrusion-color':['get','color'],'fill-extrusion-base':['get','base'],'fill-extrusion-height':['get','height']}});
     const rl={'line-cap':'round','line-join':'round'};
     m3.addLayer({id:'route-casing',type:'line',source:'route',layout:rl,paint:{'line-color':'#ffffff','line-width':12,'line-opacity':.9}});
     m3.addLayer({id:'route',type:'line',source:'route',layout:rl,paint:{'line-color':'#1d6fe0','line-width':7}});
     m3.addLayer({id:'done',type:'line',source:'done',layout:rl,paint:{'line-color':'#f2b134','line-width':8}});
     m3.addLayer({id:'me',type:'circle',source:'me',paint:{'circle-radius':10,'circle-color':'#f2b134','circle-stroke-color':'#14181c','circle-stroke-width':3}});
-    m3Loaded=true; m3Route(); m3Last=-1; m3Update(true);
+    m3Loaded=true; m3ApplyScenery(); m3Route(); m3Last=-1; m3Update(true);
   });
   m3.on('error',e=>log('3D map: '+((e&&e.error&&e.error.message)||'tile or style error')));
   return true;
@@ -882,6 +912,57 @@ function m3Update(force){
   const cam={center:[ll[1],ll[0]],bearing:m3Bear,pitch:M3.pitch,zoom:M3.zoom,
     padding:{top:Math.round($('map3d').clientHeight*M3.riderLow),bottom:0,left:0,right:0}};
   if(force) m3.jumpTo(cam); else m3.easeTo({...cam,duration:1000,easing:t=>t});
+  if(A.trees&&!m3Topo) m3TreesUpdate(i,force);
+}
+// Scenery switches from the Appearance panel
+function m3ApplyScenery(){
+  if(!m3||!m3Loaded||m3Topo) return;
+  const vis=(id,on)=>{ if(m3.getLayer(id)) m3.setLayoutProperty(id,'visibility',on?'visible':'none'); };
+  m3VecIds.filter(id=>/building/.test(id)).forEach(id=>vis(id,A.bld));
+  vis('vineyard',A.vine); vis('hillshade',A.relief); vis('trees',A.trees);
+  if(m3.getLayer('forest')) m3.setPaintProperty('forest','fill-opacity',A.forest?0.95:0);
+  if(!A.trees) m3TreesClear();
+}
+// Experimental 3D trees: placed beside the road, only where the map shows forest at that spot
+const treeHash=n=>{ const x=Math.sin(n*127.1+311.7)*43758.5453; return x-Math.floor(x); };
+let m3Trees=new Map(), m3NoTree=new Set(), m3TreeAt=-999;
+function treeRing(lat,lon,r){
+  const ring=[]; for(let a=0;a<8;a++){ const t=a*Math.PI/4; ring.push([lon+r*Math.cos(t)/(111320*Math.cos(lat*Math.PI/180)),lat+r*Math.sin(t)/111320]); }
+  ring.push(ring[0]); return ring;
+}
+function treeCandidate(j,k){
+  const a=route.ll[j], b=route.ll[Math.min(route.ll.length-1,j+2)], br=bearingTo(a,b)*Math.PI/180;
+  const off=(k%2?1:-1)*(8+treeHash(j*7+k)*38), along=(treeHash(j*13+k)-0.5)*30;
+  const dE=along*Math.sin(br)+off*Math.cos(br), dN=along*Math.cos(br)-off*Math.sin(br);
+  const lat=a[0]+dN/111320, lon=a[1]+dE/(111320*Math.cos(a[0]*Math.PI/180)), h=treeHash(j*31+k);
+  return {lat,lon,r:4+h*3,top:9+h*7,green:['#2f6b2f','#3b7d38','#4a8c3f','#2a5e33'][Math.floor(h*4)%4]};
+}
+function m3TreesClear(){
+  m3Trees.clear(); m3NoTree.clear(); m3TreeAt=-999;
+  const src=m3&&m3.getSource('trees'); if(src) src.setData({type:'FeatureCollection',features:[]});
+}
+function m3TreesUpdate(i,force){
+  if(!m3Loaded||!route||!route.ll) return;
+  if(!force&&Math.abs(i-m3TreeAt)<8) return;
+  m3TreeAt=i;
+  const cv=m3.getCanvas(), W=cv.clientWidth, H=cv.clientHeight, ready=m3.areTilesLoaded();
+  for(let j=Math.max(0,i-10); j<Math.min(route.ll.length-3,i+90); j+=3){
+    for(let k=0;k<6;k++){
+      const key=j+'_'+k; if(m3Trees.has(key)||m3NoTree.has(key)) continue;
+      const c=treeCandidate(j,k), p=m3.project([c.lon,c.lat]);
+      if(p.x<0||p.y<0||p.x>W||p.y>H) continue;
+      if(m3.queryRenderedFeatures([p.x,p.y],{layers:['forest']}).length) m3Trees.set(key,c);
+      else if(ready) m3NoTree.add(key);
+    }
+  }
+  for(const key of [...m3Trees.keys()]) if(parseInt(key)<i-30) m3Trees.delete(key);
+  for(const key of [...m3NoTree]) if(parseInt(key)<i-30) m3NoTree.delete(key);
+  const feats=[];
+  m3Trees.forEach(c=>{
+    feats.push({type:'Feature',properties:{base:0,height:3,color:'#6b4a2b'},geometry:{type:'Polygon',coordinates:[treeRing(c.lat,c.lon,0.9)]}});
+    feats.push({type:'Feature',properties:{base:3,height:c.top,color:c.green},geometry:{type:'Polygon',coordinates:[treeRing(c.lat,c.lon,c.r)]}});
+  });
+  m3.getSource('trees').setData({type:'FeatureCollection',features:feats});
 }
 function set3d(on){
   if(on&&(!route||!route.ll)){ alert('This route has no map coordinates, so the 3D view is not available for it.'); return; }
@@ -903,7 +984,7 @@ function bigRefresh(){ // copies the live values from the normal screen, so ther
   bset('bPower',$('power').textContent);
   bset('bCad',$('cadence').textContent);
   const g=parseFloat($('gradeNow').textContent)||0;
-  bset('bGrade',g.toFixed(1)+'%'); $('bGrade').style.color=gradeColor(g);
+  bset('bGrade',g.toFixed(1)+'%'); $('bGrade').style.color=A.steep?gradeColor(g):'';
   bset('bSpeed',$('speed').textContent);
   bset('bDist',$('dRidden').textContent); bset('bLeft',$('dLeft').textContent);
   bset('bTime',fmtDur(ride?Math.round(ride.sec):0));
@@ -947,6 +1028,72 @@ document.addEventListener('fullscreenchange',()=>{
 document.addEventListener('visibilitychange',()=>{ if(bigOpen&&document.visibilityState==='visible') keepAwake(true); });
 $('bigBtn').onclick=openBig; $('bExit').onclick=closeBig;
 $('bStart').onclick=()=>$('startBtn').click(); $('bFinish').onclick=()=>$('finishBtn').click();
+
+// ---------- Appearance (saved on this device) ----------
+const LOOK_DEF={topSize:1,topOp:1,topColor:'#ffffff',powColor:'#f2b134',steep:true,botSize:1,botOp:0.6,botColor:'#ffffff',
+  pitch:72,zoom:15.3,ahead:250,riderLow:0.35,turn:0.25,exag:1.4,bld:true,vine:true,forest:true,relief:true,trees:false};
+const LOOK_PRE={
+  def:{topSize:1,topOp:1,topColor:'#ffffff',powColor:'#f2b134',steep:true,botSize:1,botOp:0.6,botColor:'#ffffff'},
+  night:{topSize:1,topOp:0.7,topColor:'#ff8a65',powColor:'#ff5a3c',steep:false,botSize:1,botOp:0.5,botColor:'#ff8a65'},
+  hc:{topSize:1.25,topOp:1,topColor:'#ffffff',powColor:'#ffe14d',steep:true,botSize:1.2,botOp:1,botColor:'#ffffff'}
+};
+let A=Object.assign({},LOOK_DEF);
+try{ Object.assign(A,JSON.parse(localStorage.getItem('tacx.look.v1')||'{}')); }catch(e){}
+const pct=v=>Math.round(v*100)+'%';
+const LOOK_UI=[
+  ['h','Top numbers (power, cadence, gradient, speed)'],
+  ['topSize','Size','r',0.6,1.6,0.05,pct],['topOp','Opacity','r',0.2,1,0.05,pct],
+  ['topColor','Colour','c'],['powColor','Power colour','c'],['steep','Colour gradient by steepness','b'],
+  ['h','Bottom numbers (distance, to go, time)'],
+  ['botSize','Size','r',0.6,1.6,0.05,pct],['botOp','Opacity','r',0.2,1,0.05,pct],['botColor','Colour','c'],
+  ['h','3D camera'],
+  ['pitch','Tilt','r',40,80,1,v=>v+'°'],['zoom','Zoom','r',13,17,0.1,v=>v.toFixed(1)],
+  ['ahead','Look ahead','r',50,1000,10,v=>v+' m'],['riderLow','Rider position','r',0,0.6,0.05,pct],
+  ['turn','Camera turning speed','r',0.05,0.6,0.05,pct],['exag','Hill exaggeration','r',1,3,0.1,v=>v.toFixed(1)+'×'],
+  ['h','3D scenery'],
+  ['bld','Buildings','b'],['vine','Vineyards and orchards','b'],['forest','Forest texture','b'],
+  ['relief','Relief shading','b'],['trees','3D trees by the road (experimental)','b']
+];
+function applyLook(){
+  const st=$('big').style;
+  st.setProperty('--top-size',A.topSize); st.setProperty('--top-op',A.topOp); st.setProperty('--top-color',A.topColor);
+  st.setProperty('--pow-color',A.powColor); st.setProperty('--bot-size',A.botSize); st.setProperty('--bot-op',A.botOp);
+  st.setProperty('--bot-color',A.botColor);
+  M3.pitch=A.pitch; M3.zoom=A.zoom; M3.riderLow=A.riderLow; M3.turnEase=A.turn;
+  M3.lookAhead=Math.max(1,Math.round(A.ahead/STEP)); M3.exaggeration=A.exag;
+  if(m3&&m3Loaded){
+    try{ m3.setTerrain({source:'dem',exaggeration:A.exag}); }catch(e){}
+    m3ApplyScenery();
+    if(m3On){ m3Last=-1; m3Update(true); }
+  }
+  bigRefresh();
+}
+function lookChanged(){ try{ localStorage.setItem('tacx.look.v1',JSON.stringify(A)); }catch(e){} applyLook(); }
+function buildLook(){
+  const body=$('lookBody'); body.innerHTML='';
+  for(const [key,label,type,min,max,step,fmt] of LOOK_UI){
+    if(key==='h'){ const h=document.createElement('h3'); h.textContent=label; body.appendChild(h); continue; }
+    const row=document.createElement('label'); row.className='lookRow';
+    const t=document.createElement('span'); t.textContent=label; row.appendChild(t);
+    const inp=document.createElement('input');
+    if(type==='r'){
+      inp.type='range'; inp.min=min; inp.max=max; inp.step=step; inp.value=A[key];
+      const out=document.createElement('output'); out.textContent=fmt(A[key]);
+      inp.oninput=()=>{ A[key]=parseFloat(inp.value); out.textContent=fmt(A[key]); lookChanged(); };
+      row.append(inp,out);
+    }else if(type==='c'){
+      inp.type='color'; inp.value=A[key]; inp.oninput=()=>{ A[key]=inp.value; lookChanged(); }; row.append(inp);
+    }else{
+      inp.type='checkbox'; inp.checked=!!A[key]; inp.onchange=()=>{ A[key]=inp.checked; lookChanged(); }; row.append(inp);
+    }
+    body.appendChild(row);
+  }
+}
+document.querySelectorAll('.lookPre').forEach(b=>b.onclick=()=>{ Object.assign(A,LOOK_PRE[b.dataset.p]); buildLook(); lookChanged(); });
+$('lookReset').onclick=()=>{ A=Object.assign({},LOOK_DEF); buildLook(); lookChanged(); };
+$('bLook').onclick=()=>{ $('look').hidden=!$('look').hidden; };
+$('lookClose').onclick=()=>{ $('look').hidden=true; };
+buildLook(); applyLook();
 
 // ---------- Wiring ----------
 $('connectBtn').onclick=connect;

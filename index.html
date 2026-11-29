@@ -74,6 +74,9 @@
   #bExit { background:var(--bad); }
   #plMap { height:420px; margin-top:12px; border-radius:8px; border:1px solid var(--line); }
   #builder label { display:inline-flex; align-items:center; gap:8px; min-height:48px; }
+  #endBox { position:absolute; inset:0; z-index:1400; background:rgba(0,0,0,.7); display:flex; align-items:center; justify-content:center; }
+  #endBox .card { background:#161b20; border:1px solid #333; border-radius:14px; padding:20px 24px; width:min(520px,92vw); }
+  #endBox h2 { margin:0 0 8px; font-size:1.3rem; }
   #look { position:absolute; top:0; right:0; bottom:0; width:min(420px,92vw); z-index:1300; background:rgba(15,19,23,.94); border-left:1px solid #333; display:flex; flex-direction:column; }
   .lookHead { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid #333; }
   #lookBody { overflow:auto; padding:4px 14px 24px; }
@@ -141,6 +144,11 @@
     <button id="finishBtn" disabled>Finish &amp; save</button>
     <button id="demoBtn">Demo route</button>
     <label class="filebtn">Load GPX file<input id="gpxFile" type="file" accept=".gpx,application/gpx+xml,text/xml" hidden></label>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <label for="routeSel">Saved routes</label>
+    <select id="routeSel" style="flex:1 1 240px"></select>
+    <button id="routeDel">Delete route</button>
   </div>
   <canvas id="chart"></canvas>
   <div id="map" role="img" aria-label="Route map" hidden></div>
@@ -249,6 +257,7 @@
     </div>
     </div>
   </div>
+  <div id="endBox" hidden><div class="card"><h2 id="endTitle"></h2><p id="endText"></p><div class="row" id="endBtns"></div></div></div>
   <div id="look" hidden>
     <div class="lookHead"><strong>Appearance</strong><span class="row"><button id="lookReset">Reset all</button><button id="lookClose" class="primary">Done</button></span></div>
     <div class="row" style="padding:8px 14px"><span>Presets</span>
@@ -340,7 +349,7 @@ function smooth(a,r){
   return a.map((_,i)=>{ let s=0,n=0; for(let k=i-r;k<=i+r;k++){ if(k>=0&&k<a.length){ s+=a[k]; n++; } } return s/n; });
 }
 // pts: [{d: metres from start, e: elevation in metres}]
-function buildRoute(name,pts){
+function buildRoute(name,pts,noSave){
   const total=pts[pts.length-1].d, n=Math.floor(total/STEP)+1, raw=[], ll=[]; let j=0;
   for(let i=0;i<n;i++){
     const d=i*STEP; while(j<pts.length-2&&pts[j+1].d<d) j++;
@@ -357,10 +366,11 @@ function buildRoute(name,pts){
   let mn=Infinity, mx=-Infinity;
   for(const e of ele){ if(e<mn) mn=e; if(e>mx) mx=e; }
   route={name,ele,grade,climb,total,ll:ll.length?ll:null,min:mn,max:mx};
-  pos=0; stopRide(); lastSent=null; ride=null; $('finishBtn').disabled=true;
+  pos=0; stopRide(); lastSent=null; ride=null; curRouteId=null; $('finishBtn').disabled=true;
   $('routeName').textContent=`${name} (${(total/1000).toFixed(1)} km)`;
   $('climbTotal').textContent=Math.round(climb[n-1]);
   $('startBtn').disabled=!writeChar; mapSetRoute(); update();
+  if(!noSave) saveRoute(name,pts);
 }
 function demoRoute(){
   const k=[[0,100],[1,100],[3,200],[4,200],[5,160],[7,160],[8,240],[9,240],[12,150],[13,150],[14,175],[15,150],[16,150]];
@@ -441,12 +451,15 @@ function gradeAt(p){
 function startRide(){
   if(!route||!writeChar) return;
   if(!currentUser()){ alert('Add a rider first, so the ride can be saved.'); return; }
-  if(!ride) ride={start:new Date(),sec:0,dist:0,pSum:0,pMax:0,n:0,cSum:0,cN:0,s:[],route:route.name};
+  if(!ride) ride={start:new Date(),sec:0,dist:0,pSum:0,pMax:0,n:0,cSum:0,cN:0,s:[],route:route.name,rid:curRouteId};
   sendUserConfig();
   $('finishBtn').disabled=false;
   riding=true; lastT=performance.now(); $('startBtn').textContent='Pause'; log('Ride started');
 }
-function stopRide(){ riding=false; $('startBtn').textContent='Start ride'; }
+function stopRide(){
+  const was=riding; riding=false; $('startBtn').textContent='Start ride';
+  if(was&&writeChar){ sentGrade=0; lastSent=null; sendGrade(0,true); }   // release the resistance so you can ease off
+}
 $('startBtn').onclick=()=>riding?(stopRide(),log('Ride paused')):startRide();
 $('resetBtn').onclick=()=>{
   if(ride&&ride.sec>0&&!confirm('Discard this unsaved ride?')) return;
@@ -544,7 +557,7 @@ function renderRides(){
     [d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
      fmtDur(r.sec), r.km.toFixed(2), r.avgP, r.maxP, r.avgC, r.climb, r.scale?r.scale+'%':'-'].forEach(v=>{ const td=document.createElement('td'); td.textContent=v; tr.appendChild(td); });
     const act=document.createElement('td');
-    [['FIT',()=>exportFit(r)],['Delete',()=>deleteRide(u,r)]].forEach(([label,fn])=>{
+    [['Ride again',()=>rideAgain(r)],['FIT',()=>exportFit(r)],['Delete',()=>deleteRide(u,r)]].forEach(([label,fn])=>{
       const b=document.createElement('button'); b.textContent=label; b.onclick=fn;
       b.style.cssText='min-height:40px;padding:6px 12px;margin-left:6px'; act.appendChild(b);
     });
@@ -552,20 +565,27 @@ function renderRides(){
     tb.appendChild(tr);
   }
 }
-function finishRide(){
+function finishRide(quiet){
   const u=currentUser(); stopRide();
-  if(!ride||!u) return;
-  if(ride.sec<10){ log('Ride too short to save'); }
-  else{
-    const i=route?Math.min(route.ele.length-1,Math.round(pos/STEP)):0;
-    const r={t:ride.start.toISOString(),sec:Math.round(ride.sec),km:+(ride.dist/1000).toFixed(2),
-      avgP:ride.n?Math.round(ride.pSum/ride.n):0,maxP:ride.pMax,avgC:ride.cN?Math.round(ride.cSum/ride.cN):0,
-      climb:route?Math.round(route.climb[i]):0,route:ride.route,scale:prof().scale,kg:prof().weight};
-    u.rides.unshift(r); saveDb();
-    try{ localStorage.setItem('tacx.s.'+r.t,JSON.stringify(ride.s)); }
-    catch(e){ log('Ride saved, but the detailed data did not fit in storage, so no FIT file will be available for it.'); } log(`Saved ride for ${u.name}: ${r.km} km`);
-  }
-  ride=null; $('finishBtn').disabled=true; renderRides();
+  let saved=null;
+  try{
+    if(ride&&u){
+      if(ride.sec<10){ log('Ride too short to save'); }
+      else{
+        const i=route?Math.min(route.ele.length-1,Math.round(pos/STEP)):0;
+        const r={t:ride.start.toISOString(),sec:Math.round(ride.sec),km:+(ride.dist/1000).toFixed(2),
+          avgP:ride.n?Math.round(ride.pSum/ride.n):0,maxP:ride.pMax,avgC:ride.cN?Math.round(ride.cSum/ride.cN):0,
+          climb:route?Math.round(route.climb[i]):0,route:ride.route,scale:prof().scale,kg:prof().weight,rid:ride.rid};
+        u.rides.unshift(r); saveDb();
+        try{ localStorage.setItem('tacx.s.'+r.t,JSON.stringify(ride.s)); }
+        catch(e){ log('Ride saved, but the detailed data did not fit in storage, so no FIT file will be available for it.'); }
+        log(`Saved ride for ${u.name}: ${r.km} km`); saved=r;
+      }
+    }
+  }catch(e){ log('Could not save the ride: '+e.message); }
+  finally{ ride=null; $('finishBtn').disabled=true; try{ renderRides(); }catch(e){} }
+  if(bigOpen&&!quiet) showEnd(saved);
+  return saved;
 }
 function download(name,text,type){
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click();
@@ -590,7 +610,7 @@ $('delUserBtn').onclick=()=>{
   u.rides.forEach(r=>{ try{ localStorage.removeItem('tacx.s.'+r.t); }catch(e){} });
   db.users=db.users.filter(x=>x.id!==u.id); db.last=null; saveDb(); renderUsers();
 };
-$('finishBtn').onclick=finishRide;
+$('finishBtn').onclick=()=>finishRide();
 
 // ---------- FIT export (Garmin Connect, Strava) ----------
 const CRC_T=[0x0000,0xCC01,0xD801,0x1400,0xF001,0x3C00,0x2800,0xE401,0xA001,0x6C00,0x7800,0xB401,0x5000,0x9C01,0x8801,0x4400];
@@ -818,7 +838,7 @@ $('plGpx').onclick=async()=>{
 };
 
 // ---------- 3D terrain view (MapLibre GL) ----------
-const M3={pitch:72,zoom:15.3,exaggeration:1.4,riderLow:0.35,lookAhead:25,turnEase:0.25};
+const M3={pitch:66,zoom:14.6,exaggeration:2,riderLow:0.35,lookAhead:30,turnEase:0.25};
 let m3=null, m3On=false, m3Loaded=false, m3Last=-1, m3Bear=0, m3Topo=false, m3Coords=[], m3Step=1, m3VecIds=[];
 const bearingTo=(a,b)=>{
   const r=Math.PI/180, dl=(b[1]-a[1])*r;
@@ -837,7 +857,7 @@ function m3Scenery(){
   m3.setTerrain({source:'dem',exaggeration:M3.exaggeration});
   m3.addSource('topo',{type:'raster',tiles:['a','b','c'].map(x=>`https://${x}.tile.opentopomap.org/{z}/{x}/{y}.png`),tileSize:256,maxzoom:17,attribution:'Map data &copy; OpenStreetMap contributors, SRTM | Style &copy; OpenTopoMap'});
   m3.addLayer({id:'topo',type:'raster',source:'topo',layout:{visibility:'none'}},layers[0]&&layers[0].id);
-  m3.addLayer({id:'hillshade',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':0.4,'hillshade-shadow-color':'#33402f','hillshade-accent-color':'#33402f'}},firstLine);
+  m3.addLayer({id:'hillshade',type:'hillshade',source:'dem',paint:{'hillshade-exaggeration':0.75,'hillshade-shadow-color':'#1c281c','hillshade-highlight-color':'#fffbe8','hillshade-accent-color':'#33402f'}},firstLine);
   if(vsrc){
     const c=document.createElement('canvas'); c.width=c.height=16;
     const g=c.getContext('2d'); g.fillStyle='#c9d27c'; g.fillRect(0,0,16,16); g.fillStyle='#86973f'; g.fillRect(0,0,16,3); g.fillStyle='#a9b958'; g.fillRect(0,3,16,1);
@@ -870,7 +890,7 @@ function m3Init(){
     return false;
   }
   try{ m3=new maplibregl.Map({
-    container:'map3d', center:[0,0], zoom:2, maxPitch:80, attributionControl:{compact:true},
+    container:'map3d', center:[0,0], zoom:2, maxPitch:80, pixelRatio:Math.min(window.devicePixelRatio||1,1.5), fadeDuration:0, attributionControl:{compact:true},
     style:'https://tiles.openfreemap.org/styles/liberty'
   }); }catch(e){ m3=null; alert('The 3D view could not start: '+e.message); return false; }
   m3.on('load',()=>{
@@ -887,7 +907,9 @@ function m3Init(){
     m3.addLayer({id:'me',type:'circle',source:'me',paint:{'circle-radius':10,'circle-color':'#f2b134','circle-stroke-color':'#14181c','circle-stroke-width':3}});
     m3Loaded=true; m3ApplyScenery(); m3Route(); m3Last=-1; m3Update(true);
   });
-  m3.on('error',e=>log('3D map: '+((e&&e.error&&e.error.message)||'tile or style error')));
+  let m3Errs=0, m3DemOk=false;
+  m3.on('error',e=>{ if(m3Errs++<5) log('3D map: '+((e&&e.error&&e.error.message)||'tile or style error')); });
+  m3.on('sourcedata',e=>{ if(!m3DemOk&&e.sourceId==='dem'&&e.isSourceLoaded){ m3DemOk=true; log('3D map: terrain data loaded'); } });
   return true;
 }
 function m3Route(){
@@ -964,11 +986,17 @@ function m3TreesUpdate(i,force){
   });
   m3.getSource('trees').setData({type:'FeatureCollection',features:feats});
 }
+function m3Destroy(){
+  m3On=false;
+  try{ if(m3) m3.remove(); }catch(e){}
+  m3=null; m3Loaded=false; m3Trees.clear(); m3NoTree.clear(); m3TreeAt=-999; m3Topo=false;
+  $('big3dStyle').textContent='Topo';
+}
 function set3d(on){
   if(on&&(!route||!route.ll)){ alert('This route has no map coordinates, so the 3D view is not available for it.'); return; }
   const wrap=$('bigMapWrap');
   if(on){ wrap.classList.add('is3d'); if(!m3Init()){ wrap.classList.remove('is3d'); return; } }
-  else wrap.classList.remove('is3d');
+  else{ wrap.classList.remove('is3d'); m3Destroy(); }
   m3On=on; $('big3d').textContent=on?'2D':'3D';
   if(on) setTimeout(()=>{ m3.resize(); m3Route(); m3Last=-1; m3Update(true); },100);
   else if(map) setTimeout(()=>map.invalidateSize(),50);
@@ -1014,7 +1042,32 @@ function openBig(){
   if($('big').requestFullscreen) $('big').requestFullscreen().catch(()=>{});
   setTimeout(()=>{ draw($('bigChart')); fitBigMap(); },250);
 }
+function askBox(title,text,btns){
+  $('endTitle').textContent=title; $('endText').textContent=text;
+  const row=$('endBtns'); row.innerHTML='';
+  btns.forEach(([label,fn,cls])=>{
+    const b=document.createElement('button'); b.textContent=label; if(cls) b.className=cls;
+    b.onclick=()=>{ $('endBox').hidden=true; if(fn) fn(); }; row.appendChild(b);
+  });
+  $('endBox').hidden=false;
+}
+function showEnd(r){
+  if(!r){ askBox('Ride not saved','The ride was too short to save.',[['Stay',null],['Exit ride screen',closeBig,'primary']]); return; }
+  askBox('Ride saved',`${r.km.toFixed(2)} km in ${fmtDur(r.sec)}. Average ${r.avgP} W, maximum ${r.maxP} W.`,
+    [['Download FIT',()=>exportFit(r)],['Stay',null],['Exit ride screen',closeBig,'primary']]);
+}
+function exitBig(){
+  if(ride&&ride.sec>=10){
+    askBox('A ride is in progress','Save it before leaving the ride screen?',[
+      ['Save and exit',()=>{ finishRide(true); closeBig(); }],
+      ['Discard and exit',()=>{ ride=null; $('finishBtn').disabled=true; stopRide(); closeBig(); }],
+      ['Keep riding',null,'primary']]);
+    return;
+  }
+  closeBig();
+}
 function closeBig(){
+  $('endBox').hidden=true; $('look').hidden=true;
   if(m3On) set3d(false);
   bigOpen=false; $('big').hidden=true; keepAwake(false);
   if(mapAnchor){ mapAnchor.after($('map'),$('mapBar')); mapAnchor.remove(); mapAnchor=null; }
@@ -1026,19 +1079,23 @@ document.addEventListener('fullscreenchange',()=>{
   else if(bigOpen){ drawAll(); fitBigMap(); if(m3On&&m3) m3.resize(); }
 });
 document.addEventListener('visibilitychange',()=>{ if(bigOpen&&document.visibilityState==='visible') keepAwake(true); });
-$('bigBtn').onclick=openBig; $('bExit').onclick=closeBig;
+$('bigBtn').onclick=openBig; $('bExit').onclick=exitBig;
 $('bStart').onclick=()=>$('startBtn').click(); $('bFinish').onclick=()=>$('finishBtn').click();
 
 // ---------- Appearance (saved on this device) ----------
 const LOOK_DEF={topSize:1,topOp:1,topColor:'#ffffff',powColor:'#f2b134',steep:true,botSize:1,botOp:0.6,botColor:'#ffffff',
-  pitch:72,zoom:15.3,ahead:250,riderLow:0.35,turn:0.25,exag:1.4,bld:true,vine:true,forest:true,relief:true,trees:false};
+  camV:2,pitch:66,zoom:14.6,ahead:300,riderLow:0.35,turn:0.25,exag:2,bld:true,vine:true,forest:true,relief:true,trees:false};
 const LOOK_PRE={
   def:{topSize:1,topOp:1,topColor:'#ffffff',powColor:'#f2b134',steep:true,botSize:1,botOp:0.6,botColor:'#ffffff'},
   night:{topSize:1,topOp:0.7,topColor:'#ff8a65',powColor:'#ff5a3c',steep:false,botSize:1,botOp:0.5,botColor:'#ff8a65'},
   hc:{topSize:1.25,topOp:1,topColor:'#ffffff',powColor:'#ffe14d',steep:true,botSize:1.2,botOp:1,botColor:'#ffffff'}
 };
 let A=Object.assign({},LOOK_DEF);
-try{ Object.assign(A,JSON.parse(localStorage.getItem('tacx.look.v1')||'{}')); }catch(e){}
+try{
+  const sv=JSON.parse(localStorage.getItem('tacx.look.v1')||'{}');
+  if(sv.camV!==2) ['pitch','zoom','ahead','exag'].forEach(k=>delete sv[k]);   // older saved camera values give way to the new defaults
+  Object.assign(A,sv);
+}catch(e){}
 const pct=v=>Math.round(v*100)+'%';
 const LOOK_UI=[
   ['h','Top numbers (power, cadence, gradient, speed)'],
@@ -1094,6 +1151,72 @@ $('lookReset').onclick=()=>{ A=Object.assign({},LOOK_DEF); buildLook(); lookChan
 $('bLook').onclick=()=>{ $('look').hidden=!$('look').hidden; };
 $('lookClose').onclick=()=>{ $('look').hidden=true; };
 buildLook(); applyLook();
+window.addEventListener('error',e=>log('Error: '+e.message));
+window.addEventListener('unhandledrejection',e=>log('Error: '+((e.reason&&e.reason.message)||e.reason)));
+
+// ---------- Saved routes (kept on this device) ----------
+const LIB_KEY='tacx.routes.v1', LIB_MAX=25;
+let lib={list:[],last:null}, curRouteId=null;
+try{ const sv=JSON.parse(localStorage.getItem(LIB_KEY)); if(sv&&Array.isArray(sv.list)) lib=sv; }catch(e){}
+const saveLib=()=>{ try{ localStorage.setItem(LIB_KEY,JSON.stringify(lib)); }catch(e){ log('Could not save the route list: '+e.message); } };
+const routeKey=id=>'tacx.route.'+id;
+function strHash(t){ let h=5381; for(let i=0;i<t.length;i++) h=((h<<5)+h+t.charCodeAt(i))|0; return (h>>>0).toString(36); }
+function thinRoute(pts){ // keep about 15 m or more between points, and no more than about 6000 points
+  const total=pts[pts.length-1].d, gap=Math.max(15,total/6000), out=[]; let last=-1e9;
+  pts.forEach((p,i)=>{ if(p.d-last>=gap||i===pts.length-1){ out.push([+p.lat.toFixed(5),+p.lon.toFixed(5),+p.e.toFixed(1)]); last=p.d; } });
+  return out;
+}
+function evictOldest(){ const r=lib.list.pop(); if(r){ try{ localStorage.removeItem(routeKey(r.id)); }catch(e){} } }
+function saveRoute(name,pts){
+  if(!pts.length||pts[0].lat===undefined||pts[0].e===null||pts[0].e===undefined) return;
+  const total=pts[pts.length-1].d, id=strHash(name+'|'+(total/1000).toFixed(2)), data=JSON.stringify(thinRoute(pts));
+  try{ localStorage.setItem(routeKey(id),data); }
+  catch(e){
+    evictOldest();
+    try{ localStorage.setItem(routeKey(id),data); }
+    catch(e2){ log('There is not enough storage to keep this route for next time.'); return; }
+  }
+  lib.list=lib.list.filter(r=>r.id!==id);
+  lib.list.unshift({id,name,km:+(total/1000).toFixed(1)});
+  while(lib.list.length>LIB_MAX) evictOldest();
+  lib.last=id; curRouteId=id; saveLib(); renderRouteList();
+}
+function loadSaved(id){
+  let arr=null; try{ arr=JSON.parse(localStorage.getItem(routeKey(id))); }catch(e){}
+  const meta=lib.list.find(r=>r.id===id);
+  if(!arr||arr.length<2||!meta){ log('That saved route could not be read.'); return false; }
+  const pts=[]; let d=0;
+  arr.forEach((p,i)=>{ if(i) d+=hav(arr[i-1],p); pts.push({d,e:p[2],lat:p[0],lon:p[1]}); });
+  buildRoute(meta.name,pts,true);
+  lib.list=[meta,...lib.list.filter(r=>r.id!==id)]; lib.last=id; curRouteId=id; saveLib(); renderRouteList();
+  return true;
+}
+function renderRouteList(){
+  const sel=$('routeSel'); sel.innerHTML='';
+  const none=!lib.list.length;
+  sel.disabled=$('routeDel').disabled=none;
+  if(none){ const o=document.createElement('option'); o.textContent='No saved routes yet'; sel.appendChild(o); return; }
+  lib.list.forEach(r=>{ const o=document.createElement('option'); o.value=r.id; o.textContent=`${r.name} (${r.km} km)`; sel.appendChild(o); });
+  sel.selectedIndex=lib.list.findIndex(r=>r.id===curRouteId);
+}
+function openLastRoute(){ return !!(lib.last&&lib.list.some(r=>r.id===lib.last)&&loadSaved(lib.last)); }
+function rideAgain(r){
+  const m=lib.list.find(x=>x.id===r.rid)||lib.list.find(x=>x.name===r.route);
+  if(!m){ alert('That route is no longer saved on this device. Load it again from a GPX file.'); return; }
+  if(ride&&!confirm('Changing route discards the unsaved ride. Continue?')) return;
+  if(loadSaved(m.id)) $('routeName').scrollIntoView({behavior:'smooth'});
+}
+$('routeSel').onchange=()=>{
+  if(ride&&!confirm('Changing route discards the unsaved ride. Continue?')){ renderRouteList(); return; }
+  loadSaved($('routeSel').value);
+};
+$('routeDel').onclick=()=>{
+  const id=$('routeSel').value, r=lib.list.find(x=>x.id===id);
+  if(!r||!confirm(`Delete the saved route "${r.name}"? Your ride history is kept.`)) return;
+  try{ localStorage.removeItem(routeKey(id)); }catch(e){}
+  lib.list=lib.list.filter(x=>x.id!==id); if(lib.last===id) lib.last=null; if(curRouteId===id) curRouteId=null;
+  saveLib(); renderRouteList();
+};
 
 // ---------- Wiring ----------
 $('connectBtn').onclick=connect;
@@ -1116,7 +1239,8 @@ $('grade').oninput=e=>$('gradeShown').textContent=`${parseFloat(e.target.value).
 $('sendGrade').onclick=()=>sendGrade(parseFloat($('grade').value));
 $('sendTarget').onclick=()=>sendTargetPower(parseInt($('target').value,10)||0);
 if(!navigator.bluetooth) setStatus('Web Bluetooth is not available. Use Chrome on Android, over https.','err');
-demoRoute();
+if(!openLastRoute()) demoRoute();
+renderRouteList();
 </script>
 </body>
 </html>

@@ -10,6 +10,7 @@ There is nothing to install and no build step. The whole app is one file, `index
 - Sets the road gradient (simulation mode) or a target power (ERG mode)
 - Loads routes from GPX files, with an elevation profile and a topographic map
 - Looks up elevation automatically for GPX files that have none
+- Remembers the routes you load or plan, opens on the last one you rode, and lets you pick any saved route from a list
 - Lets you plan a new route by tapping on a map, following roads and paths that suit bikes
 - Moves you along the route at the speed the trainer reports, and sends the gradient ahead of you to the trainer, eased so it never jumps
 - Keeps a record for each rider: a gradient scale, rider weight and bike weight, plus a history of rides
@@ -51,6 +52,7 @@ To see a new version after you update the file, add something like `?v=2` to the
 
 - **Demo route:** built in, with a few climbs. It has no map coordinates, so the map and 3D view are not available for it.
 - **Load GPX file:** pick a GPX file from your device. If it has no elevation, the page looks it up online.
+- **Saved routes:** every route you load or plan is kept on the device (the 25 most recent). The page opens on the last route you used, and the **Saved routes** list switches to another. **Delete route** removes one from the list but keeps your ride history. In the ride history, **Ride again** loads the route of a past ride.
 - **Plan a route:** open the section, search for a place, and tap the map to add points. Leave **Follow roads** ticked to snap to bike-friendly roads. Press **Ride this route** to ride it, or **Download GPX** to keep it.
 
 **Rider settings**
@@ -80,6 +82,7 @@ These settings are saved on the device and are the same for every rider. **Reset
 
 Everything is stored in the browser on the device you use (local storage). Nothing is sent to a server of mine, and there is no account.
 
+- Saved routes are stored in the same place, but they are not part of the backup file. If you clear site data, load the GPX files again.
 - Clearing Chrome's site data deletes riders and rides. Use **Back up all riders** now and then.
 - The backup file holds ride summaries. The per-second data used for FIT files is stored separately and is not in the backup, so download the FIT files of rides you want to keep.
 - Per-second ride data uses roughly 150 KB per hour of riding.

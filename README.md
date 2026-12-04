@@ -2,7 +2,7 @@
 
 A single-page web app for riding routes on a Tacx smart trainer from an Android tablet or phone. It reads power, cadence and speed over Bluetooth, and sets the trainer's resistance from the gradient of the route you are riding.
 
-There is nothing to install and no build step. The whole app is one file, `index.html`.
+There is no build step. The app is `index.html`, plus a few small files that let you install it on your device (see below).
 
 ## What it does
 
@@ -17,6 +17,14 @@ There is nothing to install and no build step. The whole app is one file, `index
 - Exports rides as FIT files (virtual rides) and as CSV, and backs up all records
 - Has a full-screen ride display with large numbers over the map and elevation graph
 - Has an optional 3D view with real terrain, 3D buildings, roads, relief shading, vineyards and orchards, forest texture, and a sky, seen from a camera that follows you along the route
+- Smooths the power you see over a few seconds, and can colour it by training zone from the rider's FTP
+- Pauses the clock automatically when you stop pedalling
+- Shows the energy used on the ride in kilojoules (for cycling, kilocalories burned is about the same number), and saves it with the ride
+- Shows heart rate from a Bluetooth heart rate strap and saves it with the ride
+- Works in kilometres or miles
+- Reconnects to the trainer by itself if Bluetooth drops, and carries on with the ride
+- Saves a ride in progress every 30 seconds, and recovers it if the app stops
+- Can be installed on the home screen and opened full screen like an app
 - Has an **Appearance** panel to change the size, colour and opacity of the ride screen numbers, the 3D camera, and which scenery is shown
 
 ## What you need
@@ -25,18 +33,21 @@ There is nothing to install and no build step. The whole app is one file, `index
 | --- | --- |
 | **Browser** | Chrome on Android. Web Bluetooth is not available in Firefox or Safari. |
 | **Hosting over HTTPS** | Web Bluetooth only works on secure pages. GitHub Pages works. A plain `http://` address on your home network does not. |
+| **Heart rate strap (optional)** | Any strap that uses the standard Bluetooth heart rate service. |
 | **Trainer** | Developed and tested with a Tacx Flux. It uses the Tacx FE-C over Bluetooth service (`6e40fec1-b5a3-f393-e0a9-e50e24dcca9e`). Other Tacx trainers that offer this service may work. Trainers that only offer the standard FTMS service are not supported. |
 | **Internet** | Needed for map tiles, route planning, elevation lookup and the 3D view. Trainer control and the elevation profile of an already loaded route do not need it. |
 | **WebGL** | Needed only for the 3D view. |
 
 ## Setting it up
 
-1. Create a public repository on GitHub and upload `index.html` (the file must have this exact name).
+1. Create a public repository on GitHub and upload all of these files to the main folder: `index.html`, `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png` and `icon-maskable-512.png`. The names must match exactly.
 2. In the repository, open **Settings > Pages**, set the source to **Deploy from a branch**, choose the `main` branch and the `/ (root)` folder, and save.
 3. After a minute or two, GitHub shows the address of your page, such as `https://yourusername.github.io/your-repo/`.
 4. Open that address in Chrome on your Android device.
 
-To see a new version after you update the file, add something like `?v=2` to the end of the address, or clear only the cached files in Chrome. Do not clear site data, because that also deletes your riders and rides.
+**Installing as an app:** press **Install app** at the top of the page. If Chrome is ready, it asks to install. If not, the page checks that all the files above are on GitHub and tells you what is missing, or points you to Chrome's menu, where you choose **Install app** or **Add to Home screen**. The button disappears once the app is installed. It then opens full screen without the address bar. Installed or not, the page fetches the newest files each time you open it while online.
+
+To see a new version after you update the files, add something like `?v=2` to the end of the address, or clear only the cached files in Chrome. Do not clear site data, because that also deletes your riders and rides.
 
 ## Using it
 
@@ -54,6 +65,17 @@ To see a new version after you update the file, add something like `?v=2` to the
 - **Load GPX file:** pick a GPX file from your device. If it has no elevation, the page looks it up online.
 - **Saved routes:** every route you load or plan is kept on the device (the 25 most recent). The page opens on the last route you used, and the **Saved routes** list switches to another. **Delete route** removes one from the list but keeps your ride history. In the ride history, **Ride again** loads the route of a past ride.
 - **Plan a route:** open the section, search for a place, and tap the map to add points. Leave **Follow roads** ticked to snap to bike-friendly roads. Press **Ride this route** to ride it, or **Download GPX** to keep it.
+
+**Riding settings**
+
+Open **Riding settings** on the main page.
+
+- **Units:** kilometres, km/h, metres and kg, or miles, mph, feet and lb. Weights are shown in your units and stored in kg. CSV exports stay in metric.
+- **Auto-pause:** after about 3 seconds without moving, the ride clock and the saved data stop until you pedal again. The trainer keeps its resistance.
+- **Power smoothing:** the power on screen is averaged over 0 to 10 seconds (3 by default). Saved rides keep the raw power.
+- **Power zones:** set the rider's **FTP** (in watts) with the other rider settings. The power number is then coloured by zone, Z1 to Z7 on the usual percentages of FTP, and shows the zone and percentage. An FTP of 0 turns zones off.
+- **Energy:** the main page and the ride screen show kilojoules so far. It is the sum of your power over the ride, counted only while the clock runs, and it is saved in the history, the CSV and the FIT file.
+- **Heart rate:** press **Heart rate** at the top and pick the strap. It shows on the main screen and the ride screen, is saved with the ride (average and maximum, and in the FIT file), and reconnects by itself if it drops. Press the button again to disconnect.
 
 **Rider settings**
 
@@ -77,6 +99,11 @@ On the ride screen, press **Appearance** to open the panel. Changes apply straig
 - **3D scenery:** switches for buildings, vineyards and orchards, forest texture and relief shading, and an experimental switch for 3D trees beside the road.
 
 These settings are saved on the device and are the same for every rider. **Reset all** returns everything to the defaults.
+
+**Connection and recovery**
+
+- If Bluetooth drops, the page tries to reconnect for about a minute. A ride that was running resumes where it stopped, and the ride screen shows a banner meanwhile. Pressing **Disconnect** turns this off.
+- While you ride, a checkpoint is saved every 30 seconds. If the app stops or the tablet restarts, the unfinished ride is saved to the rider's history the next time you open the page, with a notice and a **Delete it** button.
 
 ## Where your data is kept
 

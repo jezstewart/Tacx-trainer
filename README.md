@@ -10,6 +10,9 @@ There is no build step. The app is `index.html`, plus a few small files that let
 - Sets the road gradient (simulation mode) or a target power (ERG mode)
 - Loads routes from GPX files, with an elevation profile and a topographic map
 - Looks up elevation automatically for GPX files that have none
+- Runs structured workouts in ERG mode, such as a warm-up, 5 × 4 minutes at 250 W and a cool-down, with a countdown, beeps and a full-screen target display
+- Shows the climbs on a route, marks them on the elevation graph, and tells you what is coming ("Cat 4 climb in 1.2 km: 1.9 km at 5.0%, 97 m gain")
+- Lets you ride against an earlier ride on the same route, with a ghost marker on the graph and maps and a live "you're 40 s ahead" readout
 - Remembers the routes you load or plan, opens on the last one you rode, and lets you pick any saved route from a list
 - Lets you plan a new route by tapping on a map, following roads and paths that suit bikes
 - Moves you along the route at the speed the trainer reports, and sends the gradient ahead of you to the trainer, eased so it never jumps
@@ -51,6 +54,8 @@ To see a new version after you update the files, add something like `?v=2` to th
 
 ## Using it
 
+The page has five tabs. **Ride** holds the live numbers, the controls, the workout card, the elevation graph and the map. **Routes** has your saved routes, loading a GPX file and the route planner. **Workouts** is where you build and choose structured workouts. **History** has your rides, and **Settings** has the rider, riding settings and the log. The rider is chosen at the top of every page, and a light next to **Trainer** shows whether the trainer is connected. On a wide screen the Ride tab has two columns.
+
 **First ride**
 
 1. Close Zwift or any other app that is connected to the trainer.
@@ -58,6 +63,21 @@ To see a new version after you update the files, add something like `?v=2` to th
 3. Add a rider with **New rider**, then set the rider's gradient scale and weights.
 4. Choose a route (see below), press **Start ride**, and pedal.
 5. Press **Finish & save** when you are done, or let it save itself at the end of the route.
+
+**Structured workouts**
+
+Open the **Workouts** tab. Four starter workouts are provided, including *Warm-up, 5 × 4 min at 250 W, cool-down*. They are yours to edit, copy or delete.
+
+- **Building one:** a workout is a list of steps and repeats. A step has a name, a time (mm:ss, or just minutes) and a target power. Give it a second target to make it a ramp, for example a warm-up from 100 W to 180 W. A repeat has a number of times, a work part and a rest part (set the rest time to 0 for none). Use the arrows to reorder and the cross to remove. Targets are in watts, or in % of the rider's FTP, which suits sharing a workout between riders. Switching the unit converts the numbers using the FTP.
+- **Running one:** pick it under **Workout** on the Ride tab and press **Start workout** (it also starts the ride). The trainer holds each target power (ERG mode) instead of following the road, and a ramp changes the target smoothly through the step. The card shows the step, the target, how close you are (green, amber or red), a countdown, what is next, and the whole workout with your progress. **Skip step** jumps ahead and **Stop workout** hands the trainer back to the route.
+- **Sound:** short beeps in the last three seconds of each step, a longer beep at every change, and a triple beep at the end. The tablet also vibrates if it can. Turn this off in **Riding settings**. Sound needs a tap on the page first, which pressing Start workout provides.
+- **Ride screen:** the target power and the countdown appear in large type in the middle, with the next step beneath the graph, and a **Skip step** button.
+- **Clock:** the workout runs on the ride's moving time, so it waits when you stop pedalling or pause. After a pause, the target is sent again. A ride started from a workout is saved with the workout's name, in the CSV too.
+
+**Climbs and the ghost**
+
+- **Climbs:** the page finds the climbs on the route (a rise of at least 20 m, 400 m long and 2.5% on average) and draws them as white lines with a flag on each summit, on the Ride tab and the ride screen. It tells you what is coming, and on a climb how far and how much is left. Bigger climbs get a category from their length times their average gradient, from Cat 4 up to HC.
+- **Ghost rider:** under **Ride against**, pick an earlier ride on the same route, from any rider. A grey marker rides it again on the graph and the maps, and the page shows how many seconds ahead or behind you are. In the history, **Ghost** loads that ride's route and sets it as the ghost. Only rides recorded since the second-by-second data was saved can be used, and the ghost compares moving time, so auto-pauses do not count against you.
 
 **Routes**
 

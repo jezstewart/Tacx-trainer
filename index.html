@@ -15,7 +15,7 @@
 <style>
   :root { --bg:#14181c; --panel:#1d2329; --line:#2e3740; --text:#e8ecef; --dim:#8b98a3; --accent:#f2b134; --bad:#ef6b5f; --good:#5fcf8e; }
   * { box-sizing: border-box; }
-  body { margin:0 auto; padding:20px; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; max-width:960px; }
+  body { margin:0 auto; padding:0 20px 20px; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; max-width:1280px; }
   h1 { font-size:1.3rem; margin:0 0 4px; }
   h2 { font-size:1rem; margin:0 0 12px; }
   .sub { color:var(--dim); margin:0 0 16px; }
@@ -35,7 +35,7 @@
   .unit { color:var(--dim); font-size:.9rem; font-weight:400; margin-left:4px; }
   section { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
   .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
-  #routeName { font-weight:600; margin-right:auto; }
+  #routeName { font-weight:600; }
   canvas { width:100%; height:210px; display:block; margin-top:12px; }
   input[type=range] { flex:1 1 240px; min-height:36px; accent-color:var(--accent); }
   input[type=number] { font:inherit; width:110px; padding:11px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); }
@@ -43,6 +43,36 @@
   #log { background:#0d1013; border:1px solid var(--line); border-radius:8px; padding:10px; height:170px; overflow:auto; font:.8rem/1.5 ui-monospace,Menlo,Consolas,monospace; color:var(--dim); white-space:pre-wrap; word-break:break-all; }
   .note { color:var(--dim); font-size:.9rem; margin:8px 0 0; }
   [hidden] { display:none !important; }
+  #bInfo { position:absolute; top:8px; left:58px; right:12px; z-index:1100; pointer-events:none; font-weight:600; font-size:clamp(1rem,2.8vh,1.5rem); text-shadow:0 0 4px #000,0 0 9px #000,0 0 16px #000; }
+  #bClimb { color:#ffd37a; }
+  #top { position:sticky; top:0; z-index:60; background:var(--bg); display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px; padding:10px 0 0; margin-bottom:16px; border-bottom:1px solid var(--line); }
+  #top h1 { margin:0; font-size:1.15rem; }
+  #tabs { display:flex; gap:2px; flex:1 1 auto; }
+  .tabbtn { background:transparent; border:0; border-bottom:3px solid transparent; border-radius:0; padding:10px 16px; color:var(--dim); }
+  .tabbtn:hover { color:var(--text); border-color:transparent; border-bottom-color:var(--line); }
+  .tabbtn.active { color:var(--accent); border-bottom-color:var(--accent); font-weight:600; }
+  #connChip { display:inline-flex; align-items:center; gap:8px; color:var(--dim); }
+  .dot { width:12px; height:12px; border-radius:50%; background:#5a636b; display:inline-block; }
+  .dot.ok { background:var(--good); } .dot.err { background:var(--bad); }
+  .riderPick { display:inline-flex; align-items:center; gap:8px; color:var(--dim); padding-bottom:6px; }
+  .rideGrid { display:grid; grid-template-columns:minmax(340px,5fr) 7fr; gap:20px; align-items:start; }
+  @media (max-width:900px) { .rideGrid { grid-template-columns:1fr; } }
+  .tiles.live { grid-template-columns:repeat(3,1fr); }
+  #hrTile { grid-column:1/-1; }
+  .tiles.live .tile.main { grid-column:1/-1; }
+  .tiles.live .tile.main .value { font-size:4.2rem; }
+  .tiles.live .value { font-size:2.3rem; }
+  .ctrl { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0; }
+  .ctrl button { min-height:56px; font-size:1.05rem; }
+  .tiles.stats { grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); }
+  .tiles.stats .value { font-size:1.7rem; }
+  .infoCard { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-top:12px; display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; }
+  .infoCard select { flex:1 1 200px; min-width:0; }
+  #climbInfo { font-size:1.05rem; }
+  .ghostInfo { flex:1 1 100%; color:var(--dim); }
+  .routeHead { display:flex; align-items:center; padding:2px 0 4px; font-size:1.05rem; }
+  .colRoute canvas { height:260px; margin-top:6px; }
+  .colRoute #map { height:clamp(300px,46vh,560px); }
   #settingsBox label { display:inline-flex; align-items:center; gap:8px; min-height:48px; }
   #bPause { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); z-index:1240; background:rgba(242,177,52,.92); color:#14181c; font-weight:700; padding:10px 18px; border-radius:12px; font-size:1.2rem; text-align:center; }
   .rec { background:#2a2110; border:1px solid var(--accent); border-radius:10px; padding:12px 16px; margin-bottom:16px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
@@ -108,8 +138,17 @@
 </head>
 <body>
 
-<h1>Tacx route rider</h1>
-<p class="sub">Ride a route and let the trainer follow its hills.</p>
+<header id="top">
+  <h1>Tacx Route Rider</h1>
+  <nav id="tabs" aria-label="Sections">
+    <button class="tabbtn active" data-tab="ride">Ride</button>
+    <button class="tabbtn" data-tab="routes">Routes</button>
+    <button class="tabbtn" data-tab="history">History</button>
+    <button class="tabbtn" data-tab="settings">Settings</button>
+  </nav>
+  <span id="connChip"><span id="connDot" class="dot"></span>Trainer</span>
+  <label class="riderPick">Rider <select id="userSel"></select></label>
+</header>
 
 <div id="recovery" class="rec" hidden>
   <strong>Unfinished ride recovered</strong>
@@ -118,96 +157,78 @@
   <button id="recDrop">Delete it</button>
 </div>
 
-<section>
-  <div class="row">
-    <label for="userSel">Rider</label>
-    <select id="userSel"></select>
-    <button id="newUserBtn">New rider</button>
-    <button id="delUserBtn">Delete rider</button>
+<div id="tab-ride" class="tab">
+  <div class="bar">
+    <button id="connectBtn" class="primary">Connect to trainer</button>
+    <button id="disconnectBtn" disabled>Disconnect</button>
+    <button id="hrBtn">Heart rate</button>
+    <span id="status">Not connected</span>
+    <button id="installBtn">Install app</button>
   </div>
-  <div class="row" id="newUserRow" style="margin-top:10px" hidden>
-    <input id="newName" type="text" placeholder="Name" maxlength="40" aria-label="New rider name">
-    <button id="saveUserBtn" class="primary">Add rider</button>
-    <button id="cancelUserBtn">Cancel</button>
-  </div>
-  <div class="row" id="profRow" style="margin-top:12px">
-    <label>Gradient scale <input id="scaleIn" type="number" min="10" max="150" step="5" value="100" disabled> %</label>
-    <label>Rider <input id="weightIn" type="number" min="30" max="200" step="0.5" value="75" disabled> <span class="u-mass">kg</span></label>
-    <label>Bike <input id="bikeIn" type="number" min="5" max="30" step="0.1" value="10" disabled> <span class="u-mass">kg</span></label>
-    <label>FTP <input id="ftpIn" type="number" min="0" max="600" step="5" value="0" disabled> W</label>
-  </div>
-  <p class="note">At 100% the trainer gets the road's real gradient. At 75% every hill feels a quarter flatter. The weights set the trainer's virtual speed. Settings are saved per rider.</p>
-</section>
+  <p id="installNote" class="note" hidden></p>
 
-<div class="bar">
-  <button id="connectBtn" class="primary">Connect to trainer</button>
-  <button id="disconnectBtn" disabled>Disconnect</button>
-  <button id="hrBtn">Heart rate</button>
-  <span id="status">Not connected</span>
-  <button id="installBtn">Install app</button>
-</div>
-<p id="installNote" class="note" hidden></p>
-
-<div class="tiles">
-  <div class="tile main"><div class="label" id="powLbl">Power</div><div class="value"><span id="power">--</span><span class="unit">W</span></div></div>
-  <div class="tile"><div class="label">Cadence</div><div class="value"><span id="cadence">--</span><span class="unit">rpm</span></div></div>
-  <div class="tile"><div class="label">Speed</div><div class="value"><span id="speed">--</span><span class="unit u-spd">km/h</span></div></div>
-  <div class="tile" id="hrTile" hidden><div class="label">Heart rate</div><div class="value"><span id="hr">--</span><span class="unit">bpm</span></div></div>
-  <div class="tile"><div class="label" id="gradeLbl">Gradient</div><div class="value"><span id="gradeNow">0.0</span><span class="unit">%</span></div></div>
-</div>
-
-<section>
-  <div class="row">
-    <span id="routeName">No route</span>
-    <button id="startBtn" class="primary" disabled>Start ride</button>
-    <button id="bigBtn">Ride screen</button>
-    <button id="resetBtn">Back to start</button>
-    <button id="finishBtn" disabled>Finish &amp; save</button>
-    <button id="demoBtn">Demo route</button>
-    <label class="filebtn">Load GPX file<input id="gpxFile" type="file" accept=".gpx,application/gpx+xml,text/xml" hidden></label>
-  </div>
-  <div class="row" style="margin-top:10px">
-    <label for="routeSel">Saved routes</label>
-    <select id="routeSel" style="flex:1 1 240px"></select>
-    <button id="routeDel">Delete route</button>
-  </div>
-  <p id="autoNote" class="note" hidden>Auto-paused. The clock restarts when you pedal again.</p>
-  <canvas id="chart"></canvas>
-  <div id="map" role="img" aria-label="Route map" hidden></div>
-  <div id="mapBar" class="row" hidden>
-    <label><input type="checkbox" id="follow" checked> Follow rider</label>
-    <button id="wholeBtn">Whole route</button>
-  </div>
-  <p id="mapNote" class="note" hidden></p>
-  <p class="note">Elevation for files that have none: Copernicus DEM via Open-Meteo.com.</p>
-  <div class="tiles" style="margin:12px 0 0">
-    <div class="tile"><div class="label">Ridden</div><div class="value"><span id="dRidden">0.00</span><span class="unit u-dist">km</span></div></div>
-    <div class="tile"><div class="label">Remaining</div><div class="value"><span id="dLeft">0.00</span><span class="unit u-dist">km</span></div></div>
-    <div class="tile"><div class="label">Climbed</div><div class="value"><span id="climbed">0</span><span class="unit u-ele">m</span></div></div>
-    <div class="tile"><div class="label">Route climb</div><div class="value"><span id="climbTotal">0</span><span class="unit u-ele">m</span></div></div>
-    <div class="tile"><div class="label">Energy</div><div class="value"><span id="energy">0</span><span class="unit">kJ</span></div></div>
-  </div>
-  <p class="note">Press Start ride, then pedal. Your position moves at the speed the trainer reports, and the resistance follows the road ahead.</p>
-</section>
-
-<section>
-  <details id="settingsBox">
-    <summary>Riding settings</summary>
-    <div class="row" style="margin-top:12px">
-      <label for="unitsSel">Units</label>
-      <select id="unitsSel"><option value="metric">Kilometres, km/h, metres, kg</option><option value="imperial">Miles, mph, feet, lb</option></select>
+  <div class="rideGrid">
+    <div class="colLive">
+      <div class="tiles live">
+        <div class="tile main"><div class="label" id="powLbl">Power</div><div class="value"><span id="power">--</span><span class="unit">W</span></div></div>
+        <div class="tile"><div class="label">Cadence</div><div class="value"><span id="cadence">--</span><span class="unit">rpm</span></div></div>
+        <div class="tile"><div class="label">Speed</div><div class="value"><span id="speed">--</span><span class="unit u-spd">km/h</span></div></div>
+        <div class="tile"><div class="label" id="gradeLbl">Gradient</div><div class="value"><span id="gradeNow">0.0</span><span class="unit">%</span></div></div>
+        <div class="tile" id="hrTile" hidden><div class="label">Heart rate</div><div class="value"><span id="hr">--</span><span class="unit">bpm</span></div></div>
+      </div>
+      <div class="ctrl">
+        <button id="startBtn" class="primary" disabled>Start ride</button>
+        <button id="bigBtn">Ride screen</button>
+        <button id="resetBtn">Back to start</button>
+        <button id="finishBtn" disabled>Finish &amp; save</button>
+      </div>
+      <p id="autoNote" class="note" hidden>Auto-paused. The clock restarts when you pedal again.</p>
+      <div class="tiles stats">
+        <div class="tile"><div class="label">Ridden</div><div class="value"><span id="dRidden">0.00</span><span class="unit u-dist">km</span></div></div>
+        <div class="tile"><div class="label">Remaining</div><div class="value"><span id="dLeft">0.00</span><span class="unit u-dist">km</span></div></div>
+        <div class="tile"><div class="label">Climbed</div><div class="value"><span id="climbed">0</span><span class="unit u-ele">m</span></div></div>
+        <div class="tile"><div class="label">Route climb</div><div class="value"><span id="climbTotal">0</span><span class="unit u-ele">m</span></div></div>
+        <div class="tile"><div class="label">Energy</div><div class="value"><span id="energy">0</span><span class="unit">kJ</span></div></div>
+      </div>
+      <div id="climbInfo" class="infoCard" hidden></div>
+      <div class="infoCard">
+        <label for="ghostSel">Ride against</label>
+        <select id="ghostSel"></select>
+        <div id="ghostInfo" class="ghostInfo"></div>
+      </div>
+      <p class="note">Press Start ride, then pedal. Your position moves at the speed the trainer reports, and the resistance follows the road ahead.</p>
     </div>
-    <div class="row"><label><input type="checkbox" id="autoPauseChk"> Auto-pause when I stop pedalling</label></div>
-    <div class="row"><label><input type="checkbox" id="zoneChk"> Colour the power by training zone (set the rider's FTP above)</label></div>
-    <div class="row"><label for="smoothRng">Power smoothing</label><input type="range" id="smoothRng" min="0" max="10" step="1"><output id="smoothOut"></output></div>
-    <p class="note">Smoothing averages the power you see over the last few seconds. Saved rides still use the raw power.</p>
-  </details>
-</section>
+    <div class="colRoute">
+      <div class="routeHead"><span id="routeName">No route</span></div>
+      <canvas id="chart"></canvas>
+      <div id="map" role="img" aria-label="Route map" hidden></div>
+      <div id="mapBar" class="row" hidden>
+        <label><input type="checkbox" id="follow" checked> Follow rider</label>
+        <button id="wholeBtn">Whole route</button>
+      </div>
+      <p id="mapNote" class="note" hidden></p>
+    </div>
+  </div>
+</div>
 
-<section>
-  <details id="builder">
-    <summary>Plan a route</summary>
+<div id="tab-routes" class="tab" hidden>
+  <section>
+    <h2>Your routes</h2>
+    <div class="row">
+      <label for="routeSel">Saved routes</label>
+      <select id="routeSel" style="flex:1 1 260px"></select>
+      <button id="routeDel">Delete route</button>
+    </div>
     <div class="row" style="margin-top:12px">
+      <label class="filebtn">Load GPX file<input id="gpxFile" type="file" accept=".gpx,application/gpx+xml,text/xml" hidden></label>
+      <button id="demoBtn">Demo route</button>
+    </div>
+    <p class="note">Every route you load or plan is kept on this device, and the page opens on the last one you used. Elevation for files that have none comes from Copernicus DEM via Open-Meteo.com.</p>
+  </section>
+
+  <section id="builder">
+    <h2>Plan a route</h2>
+    <div class="row">
       <input id="plSearch" type="text" placeholder="Search for a place" aria-label="Search for a place" style="flex:1 1 220px">
       <button id="plGo">Go</button>
       <button id="plLoc">My location</button>
@@ -227,45 +248,81 @@
       <button id="plGpx">Download GPX</button>
     </div>
     <p class="note">Elevation comes from Copernicus DEM via Open-Meteo.com. Routing uses the free OpenStreetMap bike router, which is meant for light use.</p>
-  </details>
-</section>
+  </section>
+</div>
 
-<section>
-  <details>
-    <summary>Manual controls</summary>
+<div id="tab-history" class="tab" hidden>
+  <section>
+    <h2 id="histTitle">Ride history</h2>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Date</th><th>Duration</th><th id="thKm">km</th><th>Avg W</th><th>Max W</th><th>kJ</th><th>Cadence</th><th>HR</th><th id="thClimb">Climb m</th><th>Scale</th><th></th></tr></thead>
+        <tbody id="rideRows"></tbody>
+      </table>
+    </div>
     <div class="row" style="margin-top:12px">
-      <span id="gradeShown" style="font-size:1.4rem;font-weight:700;min-width:80px">0.0%</span>
-      <input id="grade" type="range" min="-10" max="20" step="0.5" value="0" aria-label="Gradient">
-      <button id="sendGrade" disabled>Send gradient</button>
+      <button id="csvBtn">Export rides (CSV)</button>
+      <button id="backupBtn">Back up all riders</button>
+      <label class="filebtn">Restore backup<input id="restoreFile" type="file" accept=".json,application/json" hidden></label>
     </div>
-    <div class="row" style="margin-top:10px">
-      <input id="target" type="number" min="0" max="1000" step="5" value="100" aria-label="Target power in watts"><span>W</span>
-      <button id="sendTarget" disabled>Set target power</button>
+    <p class="note">Records are stored in this browser on this device. Use Back up now and then, because clearing Chrome's site data deletes them.</p>
+  </section>
+</div>
+
+<div id="tab-settings" class="tab" hidden>
+  <section>
+    <h2>Rider</h2>
+    <div class="row">
+      <button id="newUserBtn">New rider</button>
+      <button id="delUserBtn">Delete rider</button>
     </div>
-    <p class="note">Sending a manual value while a ride is running is overridden within a second.</p>
-  </details>
-</section>
+    <div class="row" id="newUserRow" style="margin-top:10px" hidden>
+      <input id="newName" type="text" placeholder="Name" maxlength="40" aria-label="New rider name">
+      <button id="saveUserBtn" class="primary">Add rider</button>
+      <button id="cancelUserBtn">Cancel</button>
+    </div>
+    <div class="row" id="profRow" style="margin-top:12px">
+      <label>Gradient scale <input id="scaleIn" type="number" min="10" max="150" step="5" value="100" disabled> %</label>
+      <label>Rider <input id="weightIn" type="number" min="30" max="200" step="0.5" value="75" disabled> <span class="u-mass">kg</span></label>
+      <label>Bike <input id="bikeIn" type="number" min="5" max="30" step="0.1" value="10" disabled> <span class="u-mass">kg</span></label>
+      <label>FTP <input id="ftpIn" type="number" min="0" max="600" step="5" value="0" disabled> W</label>
+    </div>
+    <p class="note">At 100% the trainer gets the road's real gradient. At 75% every hill feels a quarter flatter. The weights set the trainer's virtual speed. Settings are saved per rider. Choose the active rider at the top of the page.</p>
+  </section>
 
-<section>
-  <h2 id="histTitle">Ride history</h2>
-  <div class="tablewrap">
-    <table>
-      <thead><tr><th>Date</th><th>Time</th><th id="thKm">km</th><th>Avg W</th><th>Max W</th><th>kJ</th><th>Cadence</th><th>HR</th><th id="thClimb">Climb m</th><th>Scale</th><th></th></tr></thead>
-      <tbody id="rideRows"></tbody>
-    </table>
-  </div>
-  <div class="row" style="margin-top:12px">
-    <button id="csvBtn">Export rides (CSV)</button>
-    <button id="backupBtn">Back up all riders</button>
-    <label class="filebtn">Restore backup<input id="restoreFile" type="file" accept=".json,application/json" hidden></label>
-  </div>
-  <p class="note">Records are stored in this browser on this device. Use Back up now and then, because clearing Chrome's site data deletes them.</p>
-</section>
+  <section id="settingsBox">
+    <h2>Riding settings</h2>
+    <div class="row">
+      <label for="unitsSel">Units</label>
+      <select id="unitsSel"><option value="metric">Kilometres, km/h, metres, kg</option><option value="imperial">Miles, mph, feet, lb</option></select>
+    </div>
+    <div class="row"><label><input type="checkbox" id="autoPauseChk"> Auto-pause when I stop pedalling</label></div>
+    <div class="row"><label><input type="checkbox" id="zoneChk"> Colour the power by training zone (set the rider's FTP above)</label></div>
+    <div class="row"><label for="smoothRng">Power smoothing</label><input type="range" id="smoothRng" min="0" max="10" step="1"><output id="smoothOut"></output></div>
+    <p class="note">Smoothing averages the power you see over the last few seconds. Saved rides still use the raw power.</p>
+  </section>
 
-<section>
-  <h2>Log</h2>
-  <div id="log" aria-live="polite"></div>
-</section>
+  <section>
+    <details>
+      <summary>Manual controls</summary>
+      <div class="row" style="margin-top:12px">
+        <span id="gradeShown" style="font-size:1.4rem;font-weight:700;min-width:80px">0.0%</span>
+        <input id="grade" type="range" min="-10" max="20" step="0.5" value="0" aria-label="Gradient">
+        <button id="sendGrade" disabled>Send gradient</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <input id="target" type="number" min="0" max="1000" step="5" value="100" aria-label="Target power in watts"><span>W</span>
+        <button id="sendTarget" disabled>Set target power</button>
+      </div>
+      <p class="note">Sending a manual value while a ride is running is overridden within a second.</p>
+    </details>
+  </section>
+
+  <section>
+    <h2>Log</h2>
+    <div id="log" aria-live="polite"></div>
+  </section>
+</div>
 
 <div id="big" hidden>
   <div id="bigMapWrap">
@@ -284,6 +341,7 @@
   </div>
   <div id="bigChartWrap">
     <canvas id="bigChart"></canvas>
+    <div id="bInfo"><div id="bClimb"></div><div id="bGhost"></div></div>
     <div class="bbar">
     <div class="bt"><div class="bl" id="bDistLbl">DISTANCE (km)</div><div class="bv" id="bDist">0.00</div></div>
     <div class="bt"><div class="bl" id="bLeftLbl">TO GO (km)</div><div class="bv" id="bLeft">0.00</div></div>
@@ -326,7 +384,7 @@ const uEle=m=>imp()?m*3.28084:m, uEleU=()=>imp()?'ft':'m';
 const uMass=kg=>imp()?kg*2.20462:kg, uMassU=()=>imp()?'lb':'kg';
 const ZONES=[[0.55,'Z1','#9aa7b2'],[0.75,'Z2','#4aa3df'],[0.90,'Z3','#5fcf8e'],[1.05,'Z4','#f2d14a'],[1.20,'Z5','#f2933a'],[1.50,'Z6','#ef6b5f'],[Infinity,'Z7','#d44fa8']];
 function zoneOf(p,ftp){ if(!ftp) return null; const f=p/ftp, z=ZONES.find(x=>f<=x[0]); return {name:z[1],color:z[2],pct:Math.round(f*100)}; }
-let pwBuf=[], shownPow=0, curZone=null;
+let pwBuf=[], shownPow=0, curZone=null, ghost=null, ghostDot=null, m3User=false;
 function smoothPower(p){
   const now=performance.now(), win=S.smooth*1000;
   pwBuf.push([now,p]); while(pwBuf.length>1&&now-pwBuf[0][0]>win) pwBuf.shift();
@@ -440,6 +498,45 @@ function smooth(a,r){
   return a.map((_,i)=>{ let s=0,n=0; for(let k=i-r;k<=i+r;k++){ if(k>=0&&k<a.length){ s+=a[k]; n++; } } return s/n; });
 }
 // pts: [{d: metres from start, e: elevation in metres}]
+function findClimbs(ele){   // rises of at least 20 m, 400 m long and 2.5% on average, found from the smoothed profile
+  const n=ele.length, H=12, tp=[]; let minI=0, maxI=0, ext=0, trend=0;
+  for(let i=1;i<n;i++){
+    if(ele[i]<ele[minI]) minI=i; if(ele[i]>ele[maxI]) maxI=i;
+    if(trend===0){
+      if(ele[i]-ele[minI]>=H){ tp.push(minI); trend=1; ext=i; }
+      else if(ele[maxI]-ele[i]>=H){ tp.push(maxI); trend=-1; ext=i; }
+    }else if(trend===1){
+      if(ele[i]>ele[ext]) ext=i; else if(ele[ext]-ele[i]>=H){ tp.push(ext); trend=-1; ext=i; }
+    }else{
+      if(ele[i]<ele[ext]) ext=i; else if(ele[i]-ele[ext]>=H){ tp.push(ext); trend=1; ext=i; }
+    }
+  }
+  if(trend!==0) tp.push(ext);
+  const out=[];
+  for(let k=0;k+1<tp.length;k++){
+    let a=tp[k], b=tp[k+1]; if(ele[b]<=ele[a]) continue;
+    while(a<b&&ele[a+1]<=ele[tp[k]]+2) a++;                 // leave out a flat run-in at the bottom...
+    while(b>a&&ele[b-1]>=ele[tp[k+1]]-2) b--;               // ...and a flat run-out at the top
+    const len=(b-a)*STEP, gain=ele[b]-ele[a], avg=gain/len*100;
+    if(gain<20||len<400||avg<2.5) continue;
+    const score=len*avg, cat=score>=80000?'HC':score>=64000?'Cat 1':score>=32000?'Cat 2':score>=16000?'Cat 3':score>=8000?'Cat 4':'';
+    out.push({start:a*STEP,end:b*STEP,len,gain,avg,cat});
+  }
+  return out;
+}
+function climbText(){
+  if(!route||!route.climbs) return '';
+  if(!route.climbs.length) return 'No significant climbs on this route.';
+  const c=route.climbs.find(x=>pos<x.end);
+  if(!c) return 'No more climbs on this route.';
+  const D=m=>`${uDist(m).toFixed(1)} ${uDistU()}`, E=m=>`${Math.round(uEle(m))} ${uEleU()}`;
+  if(pos>=c.start){
+    const i=Math.min(route.ele.length-1,Math.round(pos/STEP)), top=Math.round(c.end/STEP);
+    const toTop=c.end-pos, left=Math.max(0,route.ele[top]-route.ele[i]);
+    return `On the climb: ${D(toTop)} to the top, ${E(left)} to climb, ${(toTop>0?left/toTop*100:0).toFixed(1)}% average`;
+  }
+  return `${c.cat?c.cat+' climb':'Climb'} in ${D(c.start-pos)}: ${D(c.len)} at ${c.avg.toFixed(1)}%, ${E(c.gain)} gain`;
+}
 function routeTexts(){
   if(!route) return;
   $('routeName').textContent=`${route.name} (${uDist(route.total).toFixed(1)} ${uDistU()})`;
@@ -461,11 +558,12 @@ function buildRoute(name,pts,noSave){
   }
   let mn=Infinity, mx=-Infinity;
   for(const e of ele){ if(e<mn) mn=e; if(e>mx) mx=e; }
-  route={name,ele,grade,climb,total,ll:ll.length?ll:null,min:mn,max:mx};
+  route={name,ele,grade,climb,total,ll:ll.length?ll:null,min:mn,max:mx,climbs:findClimbs(ele)}; ghost=null;
   pos=0; stopRide(); lastSent=null; if(ride) clearCheckpoint(); ride=null; curRouteId=null; $('finishBtn').disabled=true;
   routeTexts();
   $('startBtn').disabled=!writeChar; mapSetRoute(); update();
   if(!noSave) saveRoute(name,pts);
+  refreshGhostList();
 }
 function demoRoute(){
   const k=[[0,100],[1,100],[3,200],[4,200],[5,160],[7,160],[8,240],[9,240],[12,150],[13,150],[14,175],[15,150],[16,150]];
@@ -546,7 +644,7 @@ function gradeAt(p){
 function startRide(){
   if(!route||!writeChar) return;
   if(!currentUser()){ alert('Add a rider first, so the ride can be saved.'); return; }
-  if(!ride) ride={start:new Date(),sec:0,dist:0,pSum:0,pMax:0,n:0,cSum:0,cN:0,hSum:0,hN:0,hMax:0,s:[],route:route.name,rid:curRouteId};
+  if(!ride) ride={start:new Date(),sec:0,dist:0,pSum:0,pMax:0,n:0,cSum:0,cN:0,hSum:0,hN:0,hMax:0,p0:pos,s:[],route:route.name,rid:curRouteId};
   sendUserConfig();
   $('finishBtn').disabled=false;
   riding=true; stillSince=0; autoPaused=false; lastT=performance.now(); $('startBtn').textContent='Pause'; log('Ride started');
@@ -579,7 +677,7 @@ setInterval(()=>{ // gradient to trainer, once a second, eased so it never jumps
     if(curCad>0){ ride.cSum+=curCad; ride.cN++; }
     if(curHr>0){ ride.hSum+=curHr; ride.hN++; ride.hMax=Math.max(ride.hMax,curHr); }
     const k=Math.min(route.ele.length-1,Math.round(pos/STEP)), ll=route.ll?route.ll[k]:null;
-    ride.s.push([curPow,curCad,Math.round(speedMs*100),Math.round(ride.dist*10)/10,Math.round(route.ele[k]*10)/10,ll?+ll[0].toFixed(5):null,ll?+ll[1].toFixed(5):null,curHr]);
+    ride.s.push([curPow,curCad,Math.round(speedMs*100),Math.round(ride.dist*10)/10,Math.round(route.ele[k]*10)/10,ll?+ll[0].toFixed(5):null,ll?+ll[1].toFixed(5):null,curHr,Math.round(pos)]);
   }
   if(!riding||!route||!writeChar) return;
   const target=Math.max(-10,Math.min(20,gradeAt(pos)*prof().scale/100));
@@ -590,12 +688,13 @@ setInterval(()=>{ // gradient to trainer, once a second, eased so it never jumps
 // ---------- Display ----------
 function gradeColor(g){ return g<=-1?'#4a86b5':g<3?'#4a9d6f':g<6?'#c9b64a':g<9?'#e08a3c':'#d8584a'; }
 function update(){
-  if(!route){ drawAll(); return; }
+  if(!route){ $('climbInfo').hidden=true; drawAll(); return; }
   const i=Math.min(route.ele.length-1,Math.round(pos/STEP));
   $('dRidden').textContent=uDist(pos).toFixed(2);
   $('dLeft').textContent=uDist(route.total-pos).toFixed(2);
   $('climbed').textContent=Math.round(uEle(route.climb[i]));
   $('energy').textContent=ride?Math.round(ride.pSum/1000):0;
+  const ct=climbText(); $('climbInfo').hidden=!ct; $('climbInfo').textContent=ct; ghostUpdate();
   $('gradeNow').textContent=(riding?sentGrade:gradeAt(pos)).toFixed(1);
   mapUpdate(); m3Update();
   const gs=prof().scale;
@@ -618,6 +717,18 @@ function draw(c){
   g.globalAlpha=1; g.fillStyle='#8b98a3'; g.font='12px system-ui,sans-serif';
   g.textAlign='right'; g.fillText(Math.round(uEle(hi))+' '+uEleU(),L-6,T+10); g.fillText(Math.round(uEle(lo))+' '+uEleU(),L-6,T+ph);
   if(c.id!=='bigChart'){ g.textAlign='left'; g.fillText('0 '+uDistU(),L,h-6); g.textAlign='right'; g.fillText(uDist(route.total).toFixed(1)+' '+uDistU(),L+pw,h-6); }
+  for(const cl of (route.climbs||[])){   // climbs: a white line along the profile and a flag on the summit
+    const i0=Math.round(cl.start/STEP), i1=Math.round(cl.end/STEP), stp=Math.max(1,Math.floor((i1-i0)/200));
+    g.beginPath();
+    for(let i=i0;i<i1;i+=stp){ const x=L+i/(n-1)*pw, y=yOf(route.ele[i]); if(i===i0) g.moveTo(x,y); else g.lineTo(x,y); }
+    g.lineTo(L+i1/(n-1)*pw,yOf(route.ele[i1])); g.strokeStyle='rgba(255,255,255,.95)'; g.lineWidth=3; g.stroke();
+    const xt=L+i1/(n-1)*pw, yt=yOf(route.ele[i1]);
+    g.fillStyle='#fff'; g.beginPath(); g.moveTo(xt,yt-3); g.lineTo(xt-5,yt-13); g.lineTo(xt+5,yt-13); g.closePath(); g.fill();
+    if(cl.cat){ g.font='bold 11px system-ui,sans-serif'; g.textAlign='center'; g.fillText(cl.cat==='HC'?'HC':cl.cat.replace('Cat ','C'),xt,yt-17); }
+  }
+  const gs=ghost?ghostState():null;
+  if(gs){ const gx=L+gs.gp/route.total*pw, gy=yOf(route.ele[Math.min(n-1,Math.round(gs.gp/STEP))]);
+    g.fillStyle='rgba(154,167,178,.95)'; g.strokeStyle='#fff'; g.lineWidth=2; g.beginPath(); g.arc(gx,gy,6,0,7); g.fill(); g.stroke(); }
   const yy=yOf(route.ele[Math.min(n-1,Math.round(pos/STEP))]);
   g.strokeStyle='#e8ecef'; g.lineWidth=2; g.beginPath(); g.moveTo(xPos,T); g.lineTo(xPos,T+ph); g.stroke();
   g.fillStyle='#e8ecef'; g.beginPath(); g.arc(xPos,yy,6,0,7); g.fill();
@@ -637,7 +748,7 @@ function renderUsers(){
   if(!currentUser()&&db.users.length) db.last=db.users[0].id;
   if(db.last) sel.value=db.last;
   sel.disabled=$('delUserBtn').disabled=!db.users.length;
-  if(!db.users.length) showNew(true);
+  if(!db.users.length){ showNew(true); showTab('settings'); }
   renderProfile();
   renderRides();
 }
@@ -657,13 +768,14 @@ function renderRides(){
     [d.toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'})+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),
      fmtDur(r.sec), uDist(r.km*1000).toFixed(2), r.avgP, r.maxP, r.kj??'-', r.avgC, r.avgH||'-', Math.round(uEle(r.climb)), r.scale?r.scale+'%':'-'].forEach(v=>{ const td=document.createElement('td'); td.textContent=v; tr.appendChild(td); });
     const act=document.createElement('td');
-    [['Ride again',()=>rideAgain(r)],['FIT',()=>exportFit(r)],['Delete',()=>deleteRide(u,r)]].forEach(([label,fn])=>{
+    [['Ride again',()=>rideAgain(r)],['Ghost',()=>ghostRide(u,r)],['FIT',()=>exportFit(r)],['Delete',()=>deleteRide(u,r)]].forEach(([label,fn])=>{
       const b=document.createElement('button'); b.textContent=label; b.onclick=fn;
       b.style.cssText='min-height:40px;padding:6px 12px;margin-left:6px'; act.appendChild(b);
     });
     tr.appendChild(act);
     tb.appendChild(tr);
   }
+  refreshGhostList();
 }
 function finishRide(quiet){
   const u=currentUser(); stopRide();
@@ -934,7 +1046,7 @@ $('plRide').onclick=async()=>{
   const pts=await plBuild(); if(!pts) return;
   const name=$('plName').value.trim()||'My route';
   buildRoute(name,pts); log(`Planned route ready: ${name}`);
-  $('routeName').scrollIntoView({behavior:'smooth'});
+  showTab('ride');
 };
 $('plGpx').onclick=async()=>{
   const pts=await plBuild(); if(!pts) return;
@@ -1009,9 +1121,15 @@ function m3Init(){
     m3.addLayer({id:'route-casing',type:'line',source:'route',layout:rl,paint:{'line-color':'#ffffff','line-width':12,'line-opacity':.9}});
     m3.addLayer({id:'route',type:'line',source:'route',layout:rl,paint:{'line-color':'#1d6fe0','line-width':7}});
     m3.addLayer({id:'done',type:'line',source:'done',layout:rl,paint:{'line-color':'#f2b134','line-width':8}});
+    m3.addSource('ghost',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+    m3.addLayer({id:'ghost',type:'circle',source:'ghost',paint:{'circle-radius':9,'circle-color':'#9aa7b2','circle-opacity':.9,'circle-stroke-color':'#ffffff','circle-stroke-width':2}});
     m3.addLayer({id:'me',type:'circle',source:'me',paint:{'circle-radius':10,'circle-color':'#f2b134','circle-stroke-color':'#14181c','circle-stroke-width':3}});
     m3Loaded=true; m3ApplyScenery(); m3Route(); m3Last=-1; m3Update(true);
   });
+  m3.on('zoomend',e=>{ if(e.originalEvent){ A.zoom=+m3.getZoom().toFixed(1); userCam(); } });
+  m3.on('pitchend',e=>{ if(e.originalEvent){ A.pitch=Math.round(m3.getPitch()); userCam(); } });
+  ['dragstart','zoomstart','pitchstart','rotatestart'].forEach(ev=>m3.on(ev,e=>{ if(e.originalEvent) m3User=true; }));
+  ['dragend','zoomend','pitchend','rotateend'].forEach(ev=>m3.on(ev,()=>{ setTimeout(()=>{ m3User=false; },1200); }));
   let m3Errs=0, m3DemOk=false;
   m3.on('error',e=>{ if(m3Errs++<5) log('3D map: '+((e&&e.error&&e.error.message)||'tile or style error')); });
   m3.on('sourcedata',e=>{ if(!m3DemOk&&e.sourceId==='dem'&&e.isSourceLoaded){ m3DemOk=true; log('3D map: terrain data loaded'); } });
@@ -1036,9 +1154,10 @@ function m3Update(force){
     const t=bearingTo(ll,ahead), d=((t-m3Bear+540)%360)-180;
     m3Bear=force?t:(m3Bear+d*M3.turnEase+360)%360;
   }
-  const cam={center:[ll[1],ll[0]],bearing:m3Bear,pitch:M3.pitch,zoom:M3.zoom,
+  const cam={center:[ll[1],ll[0]],bearing:m3Bear,
     padding:{top:Math.round($('map3d').clientHeight*M3.riderLow),bottom:0,left:0,right:0}};
-  if(force) m3.jumpTo(cam); else m3.easeTo({...cam,duration:1000,easing:t=>t});
+  if(force){ cam.zoom=M3.zoom; cam.pitch=M3.pitch; m3.jumpTo(cam); }          // zoom and tilt are only set when the view is (re)started or a slider moves
+  else if(!m3User) m3.easeTo({...cam,duration:1000,easing:t=>t});           // otherwise keep whatever zoom you chose, and never fight your fingers
   if(A.trees&&!m3Topo) m3TreesUpdate(i,force);
 }
 // Scenery switches from the Appearance panel
@@ -1122,6 +1241,7 @@ function bigRefresh(){ // copies the live values from the normal screen, so ther
   bset('bDist',$('dRidden').textContent); bset('bLeft',$('dLeft').textContent);
   bset('bTime',fmtDur(ride?Math.round(ride.sec):0));
   bset('bEnergy',ride?Math.round(ride.pSum/1000):0);
+  bset('bClimb',climbText()); const gst=ghostState(); bset('bGhost',gst?gst.text:''); $('bGhost').style.color=gst?gst.color:'';
   bset('bPowerLbl','POWER (W)'+(curZone?` · ${curZone.name} · ${curZone.pct}%`:''));
   $('bPower').style.color=curZone?curZone.color:'';
   bset('bSpeedLbl',`SPEED (${uSpdU()})`); bset('bDistLbl',`DISTANCE (${uDistU()})`); bset('bLeftLbl',`TO GO (${uDistU()})`);
@@ -1315,11 +1435,11 @@ function rideAgain(r){
   const m=lib.list.find(x=>x.id===r.rid)||lib.list.find(x=>x.name===r.route);
   if(!m){ alert('That route is no longer saved on this device. Load it again from a GPX file.'); return; }
   if(ride&&!confirm('Changing route discards the unsaved ride. Continue?')) return;
-  if(loadSaved(m.id)) $('routeName').scrollIntoView({behavior:'smooth'});
+  if(loadSaved(m.id)) showTab('ride');
 }
 $('routeSel').onchange=()=>{
   if(ride&&!confirm('Changing route discards the unsaved ride. Continue?')){ renderRouteList(); return; }
-  loadSaved($('routeSel').value);
+  if(loadSaved($('routeSel').value)) showTab('ride');
 };
 $('routeDel').onclick=()=>{
   const id=$('routeSel').value, r=lib.list.find(x=>x.id===id);
@@ -1451,10 +1571,109 @@ function applyUnits(){
   routeTexts(); renderProfile(); renderRides(); renderRouteList(); plDraw(); update();
 }
 
+// ---------- Ghost rider: ride against an earlier ride on the same route ----------
+function userCam(){   // you zoomed or tilted the 3D view yourself: remember it
+  M3.zoom=A.zoom; M3.pitch=A.pitch;
+  try{ localStorage.setItem('tacx.look.v1',JSON.stringify(A)); }catch(e){}
+  if(!$('look').hidden) buildLook();
+}
+function ghostTimeAt(P){   // seconds into its ride at which the ghost reached route position P
+  const p=ghost.p, last=p.length-1;
+  if(P<=p[0]) return 0; if(P>=p[last]) return last;
+  let lo=0, hi=last; while(hi-lo>1){ const m=(lo+hi)>>1; if(p[m]<P) lo=m; else hi=m; }
+  const span=p[hi]-p[lo]; return lo+(span>0?(P-p[lo])/span:0);
+}
+function ghostPosAt(t){
+  const p=ghost.p, last=p.length-1;
+  if(t<=0) return p[0]; if(t>=last) return p[last];
+  const i=Math.floor(t); return p[i]+(p[i+1]-p[i])*(t-i);
+}
+function ghostState(){
+  if(!ghost||!route) return null;
+  const p=ghost.p, last=p.length-1;
+  const base=ghostTimeAt(ride?(ride.p0||0):pos), T=ride?ride.sec:0, gp=ghostPosAt(base+T);
+  if(!ride) return {gp,text:`Ghost ready: ${ghost.label}. It starts when you do.`,color:''};
+  if(pos>=p[last]) return {gp,text:'Ahead of the ghost, which has finished its ride.',color:'#5fcf8e'};
+  const gap=ghostTimeAt(pos)-base-T, secs=Math.round(Math.abs(gap));          // positive: the ghost took longer to get here
+  if(secs<2) return {gp,text:'Level with the ghost',color:''};
+  const when=secs<100?`${secs} s`:fmtDur(secs), d=`${Math.round(uEle(Math.abs(pos-gp)))} ${uEleU()}`;
+  return {gp,text:`You're ${when} ${gap>0?'ahead of':'behind'} the ghost (${d})`,color:gap>0?'#5fcf8e':'#ef6b5f'};
+}
+function ghostMapUpdate(gp){
+  if(map&&route&&route.ll){
+    if(gp===null){ if(ghostDot&&map.hasLayer(ghostDot)) map.removeLayer(ghostDot); }
+    else{
+      const ll=route.ll[Math.min(route.ll.length-1,Math.round(gp/STEP))];
+      if(!ghostDot) ghostDot=L.circleMarker(ll,{radius:7,color:'#e8ecef',weight:2,fillColor:'#9aa7b2',fillOpacity:.85});
+      ghostDot.setLatLng(ll); if(!map.hasLayer(ghostDot)) ghostDot.addTo(map);
+    }
+  }
+  if(m3On&&m3Loaded&&m3&&m3.getSource('ghost')&&route&&route.ll)
+    m3.getSource('ghost').setData(gp===null?{type:'FeatureCollection',features:[]}:m3Pt(route.ll[Math.min(route.ll.length-1,Math.round(gp/STEP))]));
+}
+function ghostUpdate(){
+  const st=ghost?ghostState():null;
+  $('ghostInfo').textContent=st?st.text:''; $('ghostInfo').style.color=st?st.color:'';
+  ghostMapUpdate(st?st.gp:null);
+}
+function ghostCandidates(){
+  const out=[]; if(!route) return out;
+  for(const u of db.users) for(const r of u.rides){
+    const same=curRouteId?(r.rid===curRouteId||(!r.rid&&r.route===route.name)):r.route===route.name;
+    if(same&&localStorage.getItem('tacx.s.'+r.t)!==null) out.push({u,r});
+  }
+  return out;
+}
+function refreshGhostList(){
+  const sel=$('ghostSel'), keep=sel.value; sel.innerHTML='';
+  const o0=document.createElement('option'); o0.value=''; sel.appendChild(o0);
+  if(!route){ o0.textContent='No ghost'; sel.disabled=true; return; }
+  const c=ghostCandidates();
+  const full=c.filter(x=>x.r.km*1000>=route.total*0.9), best=full.length?full.reduce((a,b)=>a.r.sec<=b.r.sec?a:b).r:null;
+  c.sort((a,b)=>new Date(b.r.t)-new Date(a.r.t));
+  c.forEach(({u,r})=>{
+    const o=document.createElement('option'), d=new Date(r.t); o.value=u.id+'|'+r.t;
+    o.textContent=`${u.name} · ${d.toLocaleDateString(undefined,{day:'numeric',month:'short'})} · ${fmtDur(r.sec)}${best===r?' · fastest':''}`;
+    sel.appendChild(o);
+  });
+  o0.textContent=c.length?'No ghost':'No earlier rides on this route yet';
+  sel.disabled=!c.length;
+  const still=[...sel.options].some(o=>o.value===keep&&keep);
+  sel.value=still?keep:'';
+  if(!still) ghost=null;
+}
+function setGhost(val){
+  ghost=null;
+  if(val){
+    const t=val.split('|')[1]; let s=null; try{ s=JSON.parse(localStorage.getItem('tacx.s.'+t)); }catch(e){}
+    if(s&&s.length>5){ let m=0; ghost={p:s.map(x=>{ m=Math.max(m,x[8]!==undefined?x[8]:x[3]); return m; }),label:$('ghostSel').selectedOptions[0].textContent}; }
+  }
+  update();
+}
+function ghostRide(u,r){   // the History button: load that ride's route and race it
+  const m=lib.list.find(x=>x.id===r.rid)||lib.list.find(x=>x.name===r.route);
+  if(!m){ alert('That route is no longer saved on this device. Load it again from a GPX file.'); return; }
+  if(ride&&!confirm('Changing route discards the unsaved ride. Continue?')) return;
+  if(curRouteId!==m.id&&!loadSaved(m.id)) return;
+  refreshGhostList(); $('ghostSel').value=u.id+'|'+r.t; setGhost($('ghostSel').value); showTab('ride');
+}
+$('ghostSel').onchange=()=>setGhost($('ghostSel').value);
+
+// ---------- Tabs and the connection light ----------
+function showTab(name){
+  document.querySelectorAll('.tab').forEach(t=>{ t.hidden=t.id!=='tab-'+name; });
+  document.querySelectorAll('.tabbtn').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
+  if(name==='ride') setTimeout(()=>{ if(map) map.invalidateSize(); drawAll(); },50);
+  if(name==='routes'){ plInit(); setTimeout(()=>{ if(plMap) plMap.invalidateSize(); },120); }
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('.tabbtn').forEach(b=>{ b.onclick=()=>showTab(b.dataset.tab); });
+setInterval(()=>{ $('connDot').className='dot '+(writeChar?'ok':(reconId&&device&&!userDisc?'err':'')); },500);
+
 // ---------- Wiring ----------
 $('connectBtn').onclick=connect;
 $('disconnectBtn').onclick=()=>{ userDisc=true; reconId++; if(device&&device.gatt.connected) device.gatt.disconnect(); };
-$('demoBtn').onclick=demoRoute;
+$('demoBtn').onclick=()=>{ demoRoute(); showTab('ride'); };
 $('gpxFile').onchange=async e=>{
   const f=e.target.files[0]; if(!f) return;
   try{
@@ -1464,7 +1683,7 @@ $('gpxFile').onchange=async e=>{
       r.pts=await withElevation(r.pts,(a,b)=>setStatus(`Looking up elevation ${a} of ${b} points...`));
       restoreStatus(); log('Elevation added');
     }
-    buildRoute(r.name,r.pts); log(`Loaded ${r.name}`);
+    buildRoute(r.name,r.pts); log(`Loaded ${r.name}`); showTab('ride');
   }catch(err){ setStatus(err.message,'err'); log(`GPX error: ${err.message}`); }
   e.target.value='';
 };

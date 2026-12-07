@@ -13,6 +13,8 @@ There is no build step. The app is `index.html`, plus a few small files that let
 - Runs structured workouts in ERG mode, such as a warm-up, 5 × 4 minutes at 250 W and a cool-down, with a countdown, beeps and a full-screen target display
 - Shows the climbs on a route, marks them on the elevation graph, and tells you what is coming ("Cat 4 climb in 1.2 km: 1.9 km at 5.0%, 97 m gain")
 - Lets you ride against an earlier ride on the same route, with a ghost marker on the graph and maps and a live "you're 40 s ahead" readout
+- Shows weekly totals, best efforts and an FTP estimate, and a page for each ride with power, cadence and heart rate charts
+- Makes one compressed backup of everything and shares it from the tablet to email or cloud storage, with a reminder when it has been a while
 - Remembers the routes you load or plan, opens on the last one you rode, and lets you pick any saved route from a list
 - Lets you plan a new route by tapping on a map, following roads and paths that suit bikes
 - Moves you along the route at the speed the trainer reports, and sends the gradient ahead of you to the trainer, eased so it never jumps
@@ -108,7 +110,11 @@ Press **Ride screen** for a full-screen display. It shows power, cadence, gradie
 
 **Ride history**
 
-Each saved ride shows in a table, with a **FIT** button to download it and a **Delete** button. **Export rides (CSV)** saves the table for the selected rider. **Back up all riders** and **Restore backup** save and reload every rider's summary records.
+The **History** tab starts with **weekly totals** for the selected rider (rides, time, distance, climb, energy and average power for each of the last 12 weeks, with a bar chart of riding time) and their **best efforts** (best power over 5 seconds, 1, 5, 20 and 60 minutes, with W/kg and the date).
+
+- **FTP estimate:** 95% of the best 20 minutes. A button sets it as the rider's FTP. It is only a good guide if that effort was all out, as in an FTP test.
+- **Ride list:** each saved ride has **Analyse**, **Ride again**, **Ghost**, **FIT** and **Delete** buttons. **Export rides (CSV)** saves the table for the selected rider.
+- **Analyse** opens a page for that ride: power, cadence and heart rate charts over time (touch or move over a chart to read the values at that moment, and choose how much to smooth the power), normalised power, average and maximum power, W/kg, energy, average heart rate, the best efforts in that ride, and, when the rider has an FTP, intensity, training load (TSS) and time in each power zone. Rides saved before the second-by-second data was kept cannot be analysed.
 
 **Appearance panel**
 
@@ -129,9 +135,16 @@ These settings are saved on the device and are the same for every rider. **Reset
 
 Everything is stored in the browser on the device you use (local storage). Nothing is sent to a server of mine, and there is no account.
 
-- Saved routes are stored in the same place, but they are not part of the backup file. If you clear site data, load the GPX files again.
-- Clearing Chrome's site data deletes riders and rides. Use **Back up all riders** now and then.
-- The backup file holds ride summaries. The per-second data used for FIT files is stored separately and is not in the backup, so download the FIT files of rides you want to keep.
+- Clearing Chrome's site data deletes everything the app has stored, so make a backup now and then (see below). The page reminds you if you have rides and it has been over 30 days, or you have never made one.
+- Browsers allow a page to keep only a limited amount of data, roughly 5 million characters. Second-by-second ride data is the biggest part, about 150 KB per hour. **Settings** shows how much is in use. Delete old rides you no longer need, or keep them in a backup file.
+
+**Backup and restore**
+
+In **Settings**, **Backup and restore** makes one file with everything: riders and rides, the second-by-second data (you can leave it out to make the file much smaller), saved routes, workouts, your settings and your appearance choices. The file is compressed, and a typical hour of riding takes well under 100 KB.
+
+- **Share backup** opens the tablet's share sheet, so you can send the file to your email, or save it to Drive, Dropbox or any other app. If the tablet cannot share it, the file is saved to your Downloads folder instead, and the page says so.
+- **Save to Downloads** just saves the file.
+- **Restore from a backup file** reads a file made by this page (compressed or plain, and older riders-only backups too) and asks what to do. **Add to this device** keeps what is here and adds anything missing, with no duplicates. On an empty device it also restores your settings and workouts. **Replace everything** makes the device match the file exactly, after a confirmation. If the browser's storage fills up part-way, the page says how many items were skipped.
 - Per-second ride data uses roughly 150 KB per hour of riding.
 
 ## Online services used

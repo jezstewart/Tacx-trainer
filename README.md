@@ -21,6 +21,7 @@ There is no build step. The app is `index.html`, plus a few small files that let
 - Keeps a record for each rider: a gradient scale, rider weight and bike weight, plus a history of rides
 - Exports rides as FIT files (virtual rides) and as CSV, and backs up all records
 - Has a full-screen ride display with large numbers over the map and elevation graph
+- Shows real street-level photos from Mapillary along the route as you ride, in a Street mode on the ride screen
 - Has an optional 3D view with real terrain, 3D buildings, roads, relief shading, vineyards and orchards, forest texture, and a sky, seen from a camera that follows you along the route
 - Smooths the power you see over a few seconds, and can colour it by training zone from the rider's FTP
 - Pauses the clock automatically when you stop pedalling
@@ -75,6 +76,16 @@ Open the **Workouts** tab. Four starter workouts are provided, including *Warm-u
 - **Sound:** short beeps in the last three seconds of each step, a longer beep at every change, and a triple beep at the end. The tablet also vibrates if it can. Turn this off in **Riding settings**. Sound needs a tap on the page first, which pressing Start workout provides.
 - **Ride screen:** the target power and the countdown appear in large type in the middle, with the next step beneath the graph, and a **Skip step** button.
 - **Clock:** the workout runs on the ride's moving time, so it waits when you stop pedalling or pause. After a pause, the target is sent again. A ride started from a workout is saved with the workout's name, in the CSV too.
+
+**Street photos**
+
+Press **Street** on the ride screen (next to **3D**) to see real photos of the road, from Mapillary, instead of the map. Press **Map** to go back.
+
+- **Setting up:** the photos are free, but Mapillary needs a free token. Sign in at mapillary.com, open the Developers page, register an application, and copy its *Client Token* (it starts with `MLY|`). Paste it in **Settings, Street photos** and press **Check it**. The token stays on the device and is not included in backups.
+- **How it works:** the page looks up the photos along the stretch just ahead of you, and shows the closest one that faces the way you are riding. It prefers photos from one capture, so the view does not jump between different days. It changes photo as you move, about every few metres where the coverage is good. This is a series of photos, not video, so it is steady rather than smooth.
+- **What you may see:** "No Mapillary photos on this stretch" where nobody has captured the road, or "No photo facing your way" where the photos only face the opposite direction. Coverage varies a lot from place to place. At the moment only ordinary photos are used, not 360-degree panoramas.
+- **Coverage check:** on the Ride tab, press **Check street photo coverage** under the elevation graph. The page scans the loaded route, in small parts, and reports how much of it has photos facing your way, how much only has photos facing the wrong way, how much only has 360° panoramas (which it cannot show yet), and how much has none, plus the longest stretch without usable photos. It also draws a strip along the bottom of the elevation graph, on the Ride tab and the ride screen: green for photos facing your way, amber for the wrong way, blue for 360° only, grey for none. The result is kept with a saved route, so it is there when you load the route again. Check again after a while, because coverage grows.
+- **Licence:** Mapillary photos are shared under CC BY-SA, and the page shows the credit "Photo: Mapillary, CC BY-SA, by @contributor" on screen. The page asks for small areas only, as Mapillary's terms ask, and does not keep the photos.
 
 **Climbs and the ghost**
 
@@ -158,6 +169,7 @@ The page calls these free services from your browser. They are meant for light, 
 | Elevation lookup | Open-Meteo Elevation API (Copernicus DEM, about 90 m resolution) |
 | Bike routing when planning | OpenStreetMap bike router at routing.openstreetmap.de |
 | Place search | Nominatim (OpenStreetMap) |
+| Street-level photos (optional, needs a free token) | Mapillary |
 | 3D map, buildings and roads | OpenFreeMap (Liberty style) |
 | 3D terrain | AWS terrain tiles (Tilezen) |
 | Map libraries | Leaflet (cdnjs) and MapLibre GL JS (jsDelivr) |
@@ -184,6 +196,7 @@ The page uses the Tacx FE-C over Bluetooth service.
 - Map data is by [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). OpenTopoMap is licensed CC-BY-SA.
 - Elevation data is Copernicus DEM, served by [Open-Meteo.com](https://open-meteo.com/).
 - The 3D map uses [OpenFreeMap](https://openfreemap.org/) vector tiles, built from OpenStreetMap data, and [Tilezen](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) elevation tiles.
+- Street photos are from [Mapillary](https://www.mapillary.com) contributors, under CC BY-SA.
 - Maps are drawn with [Leaflet](https://leafletjs.com/) and [MapLibre GL JS](https://maplibre.org/).
 
 This project does not yet have a licence. Add a `LICENSE` file if you intend to share or reuse it.

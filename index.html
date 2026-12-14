@@ -54,6 +54,13 @@
   #stCredit { position:absolute; left:10px; bottom:6px; color:#fff; font-size:.8rem; text-shadow:0 0 4px #000,0 0 8px #000; z-index:5; pointer-events:none; }
   #bigMapWrap #bigSt { position:absolute; bottom:10px; right:84px; z-index:1100; background:rgba(0,0,0,.6); color:#fff; border-color:rgba(255,255,255,.35); }
   #bigMapWrap #big3dStyle { right:158px; }
+  @media (orientation:landscape) {   /* Street view on a wide screen: taller photo, shorter graph, keep the road in view */
+    #bigMapWrap.isst { flex:19; }
+    #bigMapWrap.isst #stImg { object-position:50% 100%; }
+  }
+  #stMini { position:absolute; left:10px; bottom:30px; width:clamp(150px,22vw,280px); height:clamp(120px,26vh,240px); z-index:6; border:2px solid rgba(255,255,255,.8); border-radius:10px; overflow:hidden; pointer-events:none; }
+  #stMini .leaflet-control-attribution { font-size:9px; line-height:1.2; }
+  .stArrow { width:22px; height:22px; }
   #weekChart { width:100%; height:130px; display:block; margin:6px 0 10px; }
   .tiles.pbs { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); }
   .tiles.pbs .value { font-size:1.8rem; }
@@ -423,7 +430,7 @@
       <label>Bike <input id="bikeIn" type="number" min="5" max="30" step="0.1" value="10" disabled> <span class="u-mass">kg</span></label>
       <label>FTP <input id="ftpIn" type="number" min="0" max="600" step="5" value="0" disabled> W</label>
     </div>
-    <p class="note">At 100% the trainer gets the road's real gradient. At 75% every hill feels a quarter flatter. The weights set the trainer's virtual speed. Settings are saved per rider. Choose the active rider at the top of the page.</p>
+    <p class="note">At 100% the trainer gets the road's real gradient. At 75% every hill feels a quarter flatter. The weights are sent to the trainer and used to calculate your speed. Settings are saved per rider. Choose the active rider at the top of the page.</p>
   </section>
 
   <section id="settingsBox">
@@ -432,6 +439,7 @@
       <label for="unitsSel">Units</label>
       <select id="unitsSel"><option value="metric">Kilometres, km/h, metres, kg</option><option value="imperial">Miles, mph, feet, lb</option></select>
     </div>
+    <div class="row"><label><input type="checkbox" id="speedCalcChk"> Calculate speed from power (gravity and inertia)</label></div>
     <div class="row"><label><input type="checkbox" id="autoPauseChk"> Auto-pause when I stop pedalling</label></div>
     <div class="row"><label><input type="checkbox" id="zoneChk"> Colour the power by training zone (set the rider's FTP above)</label></div>
     <div class="row"><label><input type="checkbox" id="beepChk"> Beeps and vibration for workouts</label></div>
@@ -499,7 +507,7 @@
     <div id="bPause" hidden>Auto-paused. Start pedalling to continue.</div>
     <div id="bWoBig" hidden><div id="bWoName"></div><div id="bWoTarget"></div><div id="bWoCount"></div></div>
     <div id="map3d"></div>
-    <div id="stView"><img id="stImg" alt="Street photo"><div id="stMsg" hidden></div><div id="stCredit"></div></div>
+    <div id="stView"><img id="stImg" alt="Street photo"><div id="stMsg" hidden></div><div id="stCredit"></div><div id="stMini" hidden></div></div>
     <button id="bigSt">Street</button>
     <button id="big3dStyle">Topo</button>
     <button id="big3d">3D</button>
@@ -542,7 +550,7 @@
 const TACX_SERVICE='6e40fec1-b5a3-f393-e0a9-e50e24dcca9e';
 const TACX_NOTIFY ='6e40fec2-b5a3-f393-e0a9-e50e24dcca9e';
 const TACX_WRITE  ='6e40fec3-b5a3-f393-e0a9-e50e24dcca9e';
-let device=null, writeChar=null, notifyChar=null, speedMs=0;
+let device=null, writeChar=null, notifyChar=null, speedMs=0, trSpeed=0, idleSince=0;
 const $=id=>document.getElementById(id);
 const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join(' ');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -550,7 +558,7 @@ const PB_DURS=[[5,'5 s'],[60,'1 min'],[300,'5 min'],[1200,'20 min'],[3600,'60 mi
 const fmtHours=sec=>{ const h=Math.floor(sec/3600), m=Math.round(sec%3600/60); return h?`${h} h ${String(m).padStart(2,'0')} min`:`${m} min`; };
 const dayKey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 // ---------- Riding settings, units, power zones and smoothing ----------
-const S=Object.assign({units:'metric',autoPause:true,smooth:3,zoneColor:true,beeps:true},(()=>{ try{ return JSON.parse(localStorage.getItem('tacx.settings.v1')||'{}'); }catch(e){ return {}; } })());
+const S=Object.assign({units:'metric',speedCalc:true,autoPause:true,smooth:3,zoneColor:true,beeps:true},(()=>{ try{ return JSON.parse(localStorage.getItem('tacx.settings.v1')||'{}'); }catch(e){ return {}; } })());
 const saveS=()=>{ try{ localStorage.setItem('tacx.settings.v1',JSON.stringify(S)); }catch(e){} };
 const imp=()=>S.units==='imperial';
 const uDist=m=>imp()?m/1609.344:m/1000, uDistU=()=>imp()?'mi':'km';
@@ -609,7 +617,7 @@ function handlePage(p){
     $('power').textContent=shownPow; paintPower();
   }else if(p[0]===0x10){
     const s=p[4]|(p[5]<<8);
-    if(s!==0xFFFF){ speedMs=s*0.001; $('speed').textContent=uSpd(speedMs).toFixed(1); }
+    if(s!==0xFFFF){ trSpeed=s*0.001; if(!(S.speedCalc&&riding)){ speedMs=trSpeed; $('speed').textContent=uSpd(speedMs).toFixed(1); } }
   }
 }
 function setControls(on){
@@ -641,7 +649,7 @@ async function connect(){
 }
 function onDisconnected(){
   const wasRiding=riding;
-  writeChar=notifyChar=null; speedMs=0; curPow=curCad=0; lastSent=null; stopRide(); setControls(false);
+  writeChar=notifyChar=null; speedMs=trSpeed=0; curPow=curCad=0; lastSent=null; stopRide(); setControls(false);
   ['power','cadence','speed'].forEach(id=>$(id).textContent='--');
   if(userDisc){ userDisc=false; setStatus('Disconnected','err'); log('Disconnected'); return; }
   log('Connection to the trainer was lost');
@@ -824,10 +832,10 @@ function startRide(){
   if(!ride) ride={start:new Date(),sec:0,dist:0,pSum:0,pMax:0,n:0,cSum:0,cN:0,hSum:0,hN:0,hMax:0,p0:pos,wo:'',s:[],route:route.name,rid:curRouteId};
   sendUserConfig();
   $('finishBtn').disabled=false;
-  riding=true; woLastSent=null; stillSince=0; autoPaused=false; lastT=performance.now(); $('startBtn').textContent='Pause'; log('Ride started');
+  riding=true; woLastSent=null; stillSince=0; autoPaused=false; lastT=performance.now(); idleSince=0; $('startBtn').textContent='Pause'; log('Ride started');
 }
 function stopRide(){
-  const was=riding; riding=false; woLastSent=null; autoPaused=false; stillSince=0; $('autoNote').hidden=true; $('startBtn').textContent='Start ride';
+  const was=riding; riding=false; speedMs=trSpeed; $('speed').textContent=uSpd(speedMs).toFixed(1); woLastSent=null; autoPaused=false; stillSince=0; $('autoNote').hidden=true; $('startBtn').textContent='Start ride';
   if(was&&writeChar){ sentGrade=0; lastSent=null; sendGrade(0,true); }   // release the resistance so you can ease off
 }
 $('startBtn').onclick=()=>riding?(stopRide(),log('Ride paused')):startRide();
@@ -836,9 +844,28 @@ $('resetBtn').onclick=()=>{
   ride=null; clearCheckpoint(); $('finishBtn').disabled=true; stopRide(); pos=0; lastSent=null; update();
 };
 
+// ----- speed from physics: power drives you; gravity, rolling resistance and air hold you back
+const PHYS={g:9.81,crr:0.004,cda:0.32,rho:1.2,spin:1,brake:2};
+function physStep(v,watts,grade,mass,dt,braking){
+  const a=Math.atan(grade);
+  const force=watts/Math.max(v,1)                                  // pedals
+    -mass*PHYS.g*(Math.sin(a)+PHYS.crr*Math.cos(a))                // hill and tyres
+    -0.5*PHYS.rho*PHYS.cda*v*v;                                    // air
+  return Math.max(0,v+(force/(mass+PHYS.spin)-(braking?PHYS.brake:0))*dt);
+}
+function calcSpeed(now,dt){
+  const p=prof(), grade=gradeAt(pos)/100;   // the road's real gradient, whatever the gradient scale
+  // stopped pedalling and the wheel has stopped: brake. Wait much longer downhill, so you can coast.
+  if(curPow===0&&curCad===0&&trSpeed<0.5){ if(!idleSince) idleSince=now; } else idleSince=0;
+  const braking=!!idleSince&&now-idleSince>(grade<-0.02?30000:3000);
+  for(let left=Math.min(dt,2);left>0;left-=0.2) speedMs=physStep(speedMs,curPow,grade,p.weight+p.bike,Math.min(0.2,left),braking);
+  $('speed').textContent=uSpd(speedMs).toFixed(1);
+}
+
 setInterval(()=>{ // position, about 5 times a second
   const now=performance.now(), dt=(now-lastT)/1000; lastT=now;
   if(riding&&route){
+    if(S.speedCalc) calcSpeed(now,dt);
     if(S.autoPause&&speedMs<0.5){ if(!stillSince) stillSince=now; if(now-stillSince>3000) autoPaused=true; }
     else{ stillSince=0; autoPaused=false; }
     $('autoNote').hidden=!autoPaused;
@@ -874,7 +901,7 @@ function update(){
   $('dLeft').textContent=uDist(route.total-pos).toFixed(2);
   $('climbed').textContent=Math.round(uEle(route.climb[i]));
   $('energy').textContent=ride?Math.round(ride.pSum/1000):0;
-  const ct=climbText(); $('climbInfo').hidden=!ct; $('climbInfo').textContent=ct; ghostUpdate(); stUpdate();
+  const ct=climbText(); $('climbInfo').hidden=!ct; $('climbInfo').textContent=ct; ghostUpdate(); stUpdate(); miniUpdate();
   $('gradeNow').textContent=(riding?sentGrade:gradeAt(pos)).toFixed(1);
   mapUpdate(); m3Update();
   const gs=prof().scale;
@@ -1741,6 +1768,8 @@ $('hrBtn').onclick=hrConnect;
 $('unitsSel').value=S.units; $('autoPauseChk').checked=S.autoPause; $('zoneChk').checked=S.zoneColor;
 $('smoothRng').value=S.smooth; $('smoothOut').textContent=S.smooth?S.smooth+' s':'off';
 $('unitsSel').onchange=e=>{ S.units=e.target.value; saveS(); applyUnits(); };
+$('speedCalcChk').checked=S.speedCalc;
+$('speedCalcChk').onchange=e=>{ S.speedCalc=e.target.checked; saveS(); idleSince=0; if(!S.speedCalc) speedMs=trSpeed; };
 $('autoPauseChk').onchange=e=>{ S.autoPause=e.target.checked; saveS(); };
 $('zoneChk').onchange=e=>{ S.zoneColor=e.target.checked; saveS(); paintPower(); };
 $('beepChk').checked=S.beeps; $('beepChk').onchange=e=>{ S.beeps=e.target.checked; saveS(); };
@@ -2311,6 +2340,35 @@ async function covScan(){
 }
 $('covBtn').onclick=covScan;
 
+// ----- small map in the corner of Street view: north up, arrow shows your direction
+let mini=null, miniLine=null, miniArrow=null, miniRoute=null, miniI=-1;
+function miniUpdate(){
+  if(!stOn) return;
+  const el=$('stMini');
+  if(!route||!route.ll||typeof L==='undefined'){ el.hidden=true; return; }
+  el.hidden=false;
+  if(!mini){
+    mini=L.map(el,{zoomControl:false,dragging:false,touchZoom:false,scrollWheelZoom:false,doubleClickZoom:false,boxZoom:false,keyboard:false,fadeAnimation:false});
+    mini.attributionControl.setPrefix(false);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(mini);
+  }
+  mini.invalidateSize();
+  const i=Math.min(route.ll.length-1,Math.round(pos/STEP));
+  if(route===miniRoute&&i===miniI) return;
+  if(route!==miniRoute){
+    if(miniLine){ mini.removeLayer(miniLine); mini.removeLayer(miniArrow); }
+    mini.setView(route.ll[i],16,{animate:false});
+    miniLine=L.polyline(route.ll,{color:'#1d6fe0',weight:5,opacity:.85}).addTo(mini);
+    const icon=L.divIcon({className:'',iconSize:[22,22],iconAnchor:[11,11],html:'<svg class="stArrow" viewBox="0 0 22 22"><path d="M11 1 L19 20 L11 15 L3 20 Z" fill="#f2b134" stroke="#14181c" stroke-width="2"/></svg>'});
+    miniArrow=L.marker(route.ll[i],{icon,interactive:false}).addTo(mini);
+    miniRoute=route;
+  }
+  miniI=i;
+  mini.setView(route.ll[i],16,{animate:false}); miniArrow.setLatLng(route.ll[i]);
+  const a=Math.min(i,route.ll.length-2), svg=miniArrow.getElement().firstChild;
+  svg.style.transform=`rotate(${bearingTo(route.ll[a],route.ll[Math.min(route.ll.length-1,a+3)])}deg)`;
+}
+
 function setStreet(on){
   if(on){
     if(!route||!route.ll){ alert('This route has no map coordinates, so street photos are not available for it.'); return; }
@@ -2318,7 +2376,8 @@ function setStreet(on){
     if(m3On) set3d(false);
   }
   stOn=on; $('bigMapWrap').classList.toggle('isst',on); $('bigSt').textContent=on?'Map':'Street';
-  if(on){ if(stCur) $('stMsg').hidden=true; else stStart=performance.now(); stUpdate(); }
+  drawAll(); if(!on&&map) setTimeout(()=>map.invalidateSize(),50);
+  if(on){ if(stCur) $('stMsg').hidden=true; else stStart=performance.now(); stUpdate(); miniUpdate(); }
 }
 $('bigSt').onclick=()=>setStreet(!stOn);
 $('mlyToken').value=S.mlyToken||'';

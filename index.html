@@ -718,7 +718,7 @@ function routeTexts(){
   $('climbTotal').textContent=Math.round(uEle(route.climb[route.climb.length-1]));
 }
 function buildRoute(name,pts,noSave){
-  if(typeof stReset==='function'&&stOn) stReset();
+  if(typeof stReset==='function') stRoute=null;
   if(typeof covSay==='function'&&booted) covSay('');
   const total=pts[pts.length-1].d, n=Math.floor(total/STEP)+1, raw=[], ll=[]; let j=0;
   for(let i=0;i<n;i++){
@@ -2108,11 +2108,22 @@ $('woStart').onclick=woStart; $('woStart2').onclick=woStart; $('woSkip').onclick
 woSyncSelects();
 
 // ---------- Street photos from Mapillary ----------
-const ST={chunk:300,ahead:900,near:20,far:60,maxHead:65};
-let stOn=false, stChunks=new Map(), stCur=null, stBusy=0, stNote='', stPre=new Map();
+const ST={chunk:300,ahead:1500,near:20,far:60,maxHead:65,thumb:'thumb_512_url',
+  secs:1.7,minGap:10,maxGap:60,queue:10,parallel:4,prime:6,retry:10000};
+let stOn=false, stChunks=new Map(), stCur=null, stBusy=0, stNote='';
+let stQ=[], stLoading=0, stRoute=null, stLastPos=0, stStart=0;
 const stToken=()=>(S.mlyToken||'').trim();
 const angDiff=(a,b)=>Math.abs(((a-b+540)%360)-180);
-function stReset(){ stChunks=new Map(); stCur=null; stNote=''; stPre=new Map(); if($('stImg')){ $('stImg').removeAttribute('src'); $('stCredit').textContent=''; $('stMsg').hidden=true; } }
+const stSecs=t0=>((performance.now()-t0)/1000).toFixed(1)+' s';
+function stShow(im){
+  const el=$('stImg'); if(!el) return;
+  stCur=im;
+  if(!im){ el.removeAttribute('src'); delete el.dataset.id; $('stCredit').textContent=''; return; }
+  if(el.dataset.id!==String(im.id)){ el.src=im.url; el.dataset.id=String(im.id); }
+  $('stMsg').hidden=true;
+  $('stCredit').textContent='Photo: Mapillary, CC BY-SA'+(im.user?', by @'+im.user:'');
+}
+function stReset(){ stChunks=new Map(); stQ=[]; stNote=''; stRoute=route; stStart=performance.now(); stShow(null); if($('stMsg')) $('stMsg').hidden=true; }
 function stProject(lat,lon,i0,i1){   // where along the route is this photo, and how far from the road?
   const k=111320, cl=Math.cos(lat*Math.PI/180); let best=null;
   for(let j=Math.max(0,i0-1);j<=Math.min(route.ll.length-2,i1);j++){
@@ -2123,68 +2134,129 @@ function stProject(lat,lon,i0,i1){   // where along the route is this photo, and
   }
   return best;
 }
+// the search asks only for where each photo is; links are fetched later, for the chosen photos only
 async function stFetchChunk(k,store){
   store=store||stChunks;
-  const c={state:'loading',imgs:[],pano:[]}; store.set(k,c); stBusy++;
+  const c={state:'loading',imgs:[],pano:[],at:0}; store.set(k,c); stBusy++;
+  const mine=route, t0=performance.now();
   try{
     const i0=Math.floor(k*ST.chunk/STEP), i1=Math.min(route.ll.length-1,Math.ceil((k+1)*ST.chunk/STEP));
     if(i0>=route.ll.length-1){ c.state='done'; return; }
     let la0=90,la1=-90,lo0=180,lo1=-180;
     for(let i=i0;i<=i1;i++){ const p=route.ll[i]; if(p[0]<la0) la0=p[0]; if(p[0]>la1) la1=p[0]; if(p[1]<lo0) lo0=p[1]; if(p[1]>lo1) lo1=p[1]; }
     const pad=0.0004;
-    const url='https://graph.mapillary.com/images?access_token='+encodeURIComponent(stToken())+'&fields=id,computed_geometry,computed_compass_angle,compass_angle,thumb_1024_url,captured_at,sequence,is_pano,creator&limit=500&bbox='+[lo0-pad,la0-pad,lo1+pad,la1+pad].map(v=>v.toFixed(6)).join(',');
+    const url='https://graph.mapillary.com/images?access_token='+encodeURIComponent(stToken())+'&fields=id,geometry,computed_geometry,computed_compass_angle,compass_angle,captured_at,sequence,is_pano&limit=500&bbox='+[lo0-pad,la0-pad,lo1+pad,la1+pad].map(v=>v.toFixed(6)).join(',');
     const r=await fetch(url);
+    if(route!==mine){ c.state='error'; return; }
     if(!r.ok){
       let msg=''; try{ msg=(await r.json()).error.message; }catch(e){}
-      c.state='error'; stNote=(r.status===400||r.status===401||r.status===403)?'Mapillary did not accept the token. Check it in Settings.':`Mapillary returned an error (${r.status}). ${msg}`; return;
+      const denied=r.status===401||r.status===403;
+      c.state='error'; c.at=denied?Infinity:performance.now();
+      stNote=denied?'Mapillary did not accept the token. Check it in Settings.':`Mapillary returned an error (${r.status}). ${msg}`;
+      log(`Mapillary search, part ${k+1}: ${stNote} (${stSecs(t0)})`); return;
     }
     const j=await r.json();
+    if(route!==mine){ c.state='error'; return; }
     for(const im of (j.data||[])){
       const g=im.computed_geometry||im.geometry; if(!g) continue;
       const pr=stProject(g.coordinates[1],g.coordinates[0],i0,i1); if(!pr||pr.d>25) continue;
       if(im.is_pano){ c.pano.push(pr.s); continue; }          // 360-degree photos are noted, but not shown yet
       const head=im.computed_compass_angle??im.compass_angle;
-      if(head==null||!im.thumb_1024_url) continue;
+      if(head==null) continue;
       const bi=Math.min(route.ll.length-2,Math.round(pr.s/STEP)), brg=bearingTo(route.ll[bi],route.ll[Math.min(route.ll.length-1,bi+3)]);
-      const cr=im.creator; c.imgs.push({id:im.id,s:pr.s,hd:angDiff(head,brg),seq:im.sequence,t:im.captured_at||0,url:im.thumb_1024_url,user:cr&&(cr.username||(typeof cr==='string'?cr:''))||''});
+      c.imgs.push({id:im.id,s:pr.s,hd:angDiff(head,brg),seq:im.sequence,t:im.captured_at||0});
     }
-    c.imgs.sort((a,b)=>a.s-b.s); c.state='done';
-  }catch(e){ c.state='error'; stNote='Could not reach Mapillary. Check the internet connection.'; }
-  finally{ stBusy--; }
+    c.imgs.sort((a,b)=>a.s-b.s); c.state='done'; stNote='';
+    log(`Mapillary search, part ${k+1}: ${c.imgs.length} usable photos in ${stSecs(t0)}`);
+  }catch(e){ c.state='error'; c.at=performance.now(); stNote='Could not reach Mapillary. Check the internet connection.'; log(`Mapillary search, part ${k+1} failed after ${stSecs(t0)}`); }
+  finally{ stBusy--; if(store===stChunks) setTimeout(stUpdate,0); }
 }
-function stPick(){
-  const k=Math.floor(pos/ST.chunk), pool=[];
-  for(let q=k-1;q<=k+1;q++){ const c=stChunks.get(q); if(c&&c.state==='done') pool.push(...c.imgs); }
-  let best=null, bestScore=1e9;
-  for(const im of pool){
-    const along=Math.abs(im.s-pos); if(along>ST.far||im.hd>ST.maxHead) continue;
-    const score=along+im.hd*0.3+(stCur&&im.seq===stCur.seq?0:15)-im.t/1e13;   // close, facing your way, and the same capture as the photo before
-    if(score<bestScore){ bestScore=score; best=im; }
+// choose the photos to show ahead, spaced by riding time
+function stPlan(limit){
+  const gap=Math.max(ST.minGap,Math.min(ST.maxGap,speedMs*ST.secs));
+  const k0=Math.floor(pos/ST.chunk), pool=[];
+  for(let q=Math.max(0,k0-1);q<=k0+6;q++){
+    const c=stChunks.get(q);
+    if(!c||c.state!=='done'){ if(q<k0) continue; break; }   // do not plan past a part that is still loading
+    for(const im of c.imgs) if(im.hd<=ST.maxHead) pool.push(im);
   }
-  return best;
+  pool.sort((a,b)=>a.s-b.s);
+  while(stQ.filter(i=>i.s>pos).length<limit){
+    const last=stQ[stQ.length-1], behind=!last||last.s<pos-ST.near;
+    const lo=behind?pos-ST.near:last.s+gap*0.6;
+    const first=pool.find(i=>i.s>=lo&&(!last||i.s>last.s)); if(!first) break;
+    const target=Math.max(first.s,behind?pos:last.s+gap), hi=target+gap*0.6;
+    let best=null, bestScore=1e9;
+    for(const im of pool){
+      if(im.s<first.s||im.s>hi) continue;
+      const score=Math.abs(im.s-target)+im.hd*0.3+(last&&im.seq===last.seq?0:15)-im.t/1e13;
+      if(score<bestScore){ bestScore=score; best=im; }
+    }
+    stQ.push({...best,state:'new',url:'',user:'',img:null});
+  }
+}
+// get the links for several chosen photos in one request
+async function stLinks(items){
+  items.forEach(i=>i.state='linking');
+  const tk='access_token='+encodeURIComponent(stToken()), f=`&fields=id,${ST.thumb},creator`, t0=performance.now();
+  const get=async u=>{ const r=await fetch(u); if(!r.ok) throw new Error(r.status); return r.json(); };
+  let list=[];
+  try{
+    const j=await get(`https://graph.mapillary.com/?ids=${items.map(i=>i.id).join(',')}&${tk}${f}`);
+    list=Array.isArray(j.data)?j.data:Object.values(j);
+  }catch(e){   // if the combined request is refused, ask for them one at a time
+    log(`Mapillary combined link request failed (${e.message}); asking one by one`);
+    list=(await Promise.allSettled(items.map(i=>get(`https://graph.mapillary.com/${i.id}?${tk}${f}`)))).map(x=>x.value).filter(Boolean);
+  }
+  for(const it of items){
+    const v=list.find(x=>x&&String(x.id)===String(it.id));
+    if(v&&v[ST.thumb]){ it.url=v[ST.thumb]; it.user=(v.creator&&v.creator.username)||''; it.state='linked'; }
+    else it.state='failed';
+  }
+  if(performance.now()-t0>2000) log(`Mapillary photo links took ${stSecs(t0)}`);
+  stUpdate();
+}
+function stLoad(){
+  for(const it of stQ){
+    if(stLoading>=ST.parallel) break;
+    if(it.state!=='linked'||it.s<pos-ST.near) continue;
+    it.state='loading'; stLoading++;
+    const img=new Image(), t0=performance.now(); it.img=img;
+    img.onload=()=>{ stLoading--; it.state='ready'; const d=performance.now()-t0; if(!stCur) log(`First street photo ready ${stSecs(stStart)} after loading began (image ${stSecs(t0)})`); else if(d>2000) log(`Slow street photo: ${stSecs(t0)}`); stUpdate(); };
+    img.onerror=()=>{ stLoading--; it.state='failed'; stUpdate(); };
+    img.src=it.url;
+  }
 }
 function stUpdate(){
-  if(!stOn||!route||!route.ll) return;
-  const k0=Math.floor(pos/ST.chunk), k1=Math.floor((pos+ST.ahead)/ST.chunk);
-  for(let k=k0;k<=k1&&stBusy<2;k++) if(!stChunks.has(k)) stFetchChunk(k);
+  if(!route||!route.ll||!stToken()) return;
+  if(route!==stRoute||pos<stLastPos-30) stReset();   // new route, or back to the start
+  stLastPos=pos;
+  const k0=Math.floor(pos/ST.chunk), k1=Math.floor(Math.min(route.total,pos+ST.ahead)/ST.chunk), now=performance.now();
+  // with Street off, only get ready at the start of a route
+  if(!stOn&&pos>ST.chunk) return;
+  for(let k=k0;k<=k1&&stBusy<2;k++){ const c=stChunks.get(k); if(!c||(c.state==='error'&&now-c.at>ST.retry)) stFetchChunk(k); }
   for(const key of [...stChunks.keys()]) if(key<k0-2) stChunks.delete(key);
-  const im=stPick(), here=stChunks.get(k0), msg=$('stMsg');
-  if(im){
-    stCur=im; msg.hidden=true;
-    if($('stImg').dataset.id!==String(im.id)){
-      const pre=new Image(); pre.onload=()=>{ if(stCur&&stCur.id===im.id){ $('stImg').src=im.url; $('stImg').dataset.id=String(im.id); } }; pre.src=im.url;
-    }
-    $('stCredit').textContent='Photo: Mapillary, CC BY-SA'+(im.user?', by @'+im.user:'');
-    // warm up the next few photos on this capture so they appear without a gap
-    pool_next: for(let q=k0;q<=k0+1;q++){ const c=stChunks.get(q); if(!c||c.state!=='done') continue;
-      for(const n of c.imgs){ if(n.seq===im.seq&&n.s>im.s&&n.s<im.s+50&&!stPre.has(n.id)){ if(stPre.size>16) stPre.delete(stPre.keys().next().value); const x=new Image(); x.src=n.url; stPre.set(n.id,x); if(stPre.size%4===0) break pool_next; } } }
-  }else{
-    stCur=null; $('stCredit').textContent=''; $('stImg').removeAttribute('src'); delete $('stImg').dataset.id;   // never leave a photo from somewhere else on screen
-    const near=[]; for(let q=k0-1;q<=k0+1;q++){ const c=stChunks.get(q); if(c&&c.state==='done') near.push(...c.imgs.filter(i=>Math.abs(i.s-pos)<=ST.far)); }
-    msg.hidden=false;
-    msg.textContent=stNote||(!here||here.state==='loading'?'Loading photos...':(near.length?'No photo facing your way on this stretch':'No Mapillary photos on this stretch'));
+  stQ=stQ.filter(i=>i.s>=pos-ST.far||i===stCur);
+  stPlan(stOn?ST.queue:ST.prime);
+  const need=stQ.filter(i=>i.state==='new'&&i.s>=pos-ST.near);
+  if(need.length>=(stCur?3:1)&&!stQ.some(i=>i.state==='linking')) stLinks(need);
+  stLoad();
+  if(!stOn) return;
+  // the newest loaded photo the bike has reached; a late one is still used while it is close
+  let show=null;
+  for(const i of stQ) if(i.state==='ready'&&i.s<=pos+4&&i.s>=pos-ST.far) show=i;
+  if(!show&&!stCur) show=stQ.find(i=>i.state==='ready'&&i.s>=pos-ST.far&&i.s<=pos+ST.far);
+  if(show) stShow(show);
+  else if(stCur&&Math.abs(stCur.s-pos)>ST.far) stShow(null);   // never leave a photo from somewhere else on screen
+  if(!stCur){
+    const here=stChunks.get(k0), near=[];
+    for(let q=k0-1;q<=k0+1;q++){ const c=stChunks.get(q); if(c&&c.state==='done') near.push(...c.imgs.filter(i=>Math.abs(i.s-pos)<=ST.far)); }
+    const coming=stQ.some(i=>i.state!=='failed'&&Math.abs(i.s-pos)<=ST.far);
+    $('stMsg').hidden=false;
+    $('stMsg').textContent=stNote||(!here||here.state==='loading'||coming?'Loading photos...':(near.length?'No photo facing your way on this stretch':'No Mapillary photos on this stretch'));
   }
 }
+setInterval(()=>{ if(!riding) stUpdate(); },1000);   // carry on loading and redrawing while stopped
 // ----- coverage check: which parts of the route have photos facing your way? -----
 const COV_COL=['#3a434b','#4aa3df','#f2b134','#5fcf8e'];   // none, panoramas only, wrong way only, facing your way
 let covBusy=false;
@@ -2225,7 +2297,7 @@ async function covScan(){
   const worker=async()=>{
     while(queue.length&&!failed&&route===mine){
       const k=queue.shift(); await stFetchChunk(k,store);
-      if(store.get(k).state==='error') failed=true; else{ done++; covSay(`Checking the route... ${done} of ${total} parts`); }
+      if(store.get(k).state!=='done') failed=true; else{ done++; covSay(`Checking the route... ${done} of ${total} parts`); }
     }
   };
   covSay(`Checking the route... 0 of ${total} parts`);
@@ -2245,12 +2317,12 @@ function setStreet(on){
     if(!stToken()){ alert('Street photos need a free Mapillary token. Add it in Settings, under Street photos.'); return; }
     if(m3On) set3d(false);
   }
-  stOn=on; $('bigMapWrap').classList.toggle('isst',on); $('bigSt').textContent=on?'Map':'Street'; stReset();
-  if(on) stUpdate();
+  stOn=on; $('bigMapWrap').classList.toggle('isst',on); $('bigSt').textContent=on?'Map':'Street';
+  if(on){ if(stCur) $('stMsg').hidden=true; else stStart=performance.now(); stUpdate(); }
 }
 $('bigSt').onclick=()=>setStreet(!stOn);
 $('mlyToken').value=S.mlyToken||'';
-$('mlyToken').onchange=()=>{ S.mlyToken=$('mlyToken').value.trim(); saveS(); };
+$('mlyToken').onchange=()=>{ S.mlyToken=$('mlyToken').value.trim(); saveS(); stReset(); stUpdate(); };
 $('mlyCheck').onclick=async()=>{
   const tk=$('mlyToken').value.trim(); S.mlyToken=tk; saveS(); const m=$('mlyMsg');
   if(!tk){ m.textContent='Paste your Mapillary client token first.'; return; }

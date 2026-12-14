@@ -17,7 +17,7 @@ There is no build step. The app is `index.html`, plus a few small files that let
 - Makes one compressed backup of everything and shares it from the tablet to email or cloud storage, with a reminder when it has been a while
 - Remembers the routes you load or plan, opens on the last one you rode, and lets you pick any saved route from a list
 - Lets you plan a new route by tapping on a map, following roads and paths that suit bikes
-- Moves you along the route at the speed the trainer reports, and sends the gradient ahead of you to the trainer, eased so it never jumps
+- Moves you along the route at a speed calculated from your power, the road's gradient, your weights, rolling resistance and air drag (or, if you turn that off in Settings, at the speed the trainer reports), and sends the gradient ahead of you to the trainer, eased so it never jumps
 - Keeps a record for each rider: a gradient scale, rider weight and bike weight, plus a history of rides
 - Exports rides as FIT files (virtual rides) and as CSV, and backs up all records
 - Has a full-screen ride display with large numbers over the map and elevation graph
@@ -82,7 +82,7 @@ Open the **Workouts** tab. Four starter workouts are provided, including *Warm-u
 Press **Street** on the ride screen (next to **3D**) to see real photos of the road, from Mapillary, instead of the map. Press **Map** to go back.
 
 - **Setting up:** the photos are free, but Mapillary needs a free token. Sign in at mapillary.com, open the Developers page, register an application, and copy its *Client Token* (it starts with `MLY|`). Paste it in **Settings, Street photos** and press **Check it**. The token stays on the device and is not included in backups.
-- **How it works:** the page looks up where the photos are up to 1.5 km ahead, picks one for about every 1.7 seconds of riding (at least 10 m apart) that faces your way, and downloads them before you get there. It starts on the first stretch as soon as a route is loaded. It uses 512-pixel images to load quickly, and prefers photos from one capture. This is a series of photos, not video. The **Log** in Settings shows how long searches and slow photos take.
+- **How it works:** the page looks up where the photos are up to 1.5 km ahead, picks one for about every 1.7 seconds of riding (at least 10 m apart) that faces your way, and downloads them before you get there. It starts on the first stretch as soon as a route is loaded. It uses 512-pixel images to load quickly, and prefers photos from one capture. This is a series of photos, not video. The **Log** in Settings shows how long searches and slow photos take. A small map in the bottom-left corner shows where you are, with north up and an arrow for your direction.
 - **What you may see:** "No Mapillary photos on this stretch" where nobody has captured the road, or "No photo facing your way" where the photos only face the opposite direction. Coverage varies a lot from place to place. At the moment only ordinary photos are used, not 360-degree panoramas.
 - **Coverage check:** on the Ride tab, press **Check street photo coverage** under the elevation graph. The page scans the loaded route, in small parts, and reports how much of it has photos facing your way, how much only has photos facing the wrong way, how much only has 360° panoramas (which it cannot show yet), and how much has none, plus the longest stretch without usable photos. It also draws a strip along the bottom of the elevation graph, on the Ride tab and the ride screen: green for photos facing your way, amber for the wrong way, blue for 360° only, grey for none. The result is kept with a saved route, so it is there when you load the route again. Check again after a while, because coverage grows.
 - **Licence:** Mapillary photos are shared under CC BY-SA, and the page shows the credit "Photo: Mapillary, CC BY-SA, by @contributor" on screen. The page asks for small areas only, as Mapillary's terms ask, and does not keep the photos.
@@ -200,3 +200,7 @@ The page uses the Tacx FE-C over Bluetooth service.
 - Maps are drawn with [Leaflet](https://leafletjs.com/) and [MapLibre GL JS](https://maplibre.org/).
 
 This project does not yet have a licence. Add a `LICENSE` file if you intend to share or reuse it.
+
+## Other trainers
+
+Tacx trainers connect through their FE-C service as before. Other smart trainers can connect if they offer the standard Bluetooth Fitness Machine Service (FTMS). FTMS support follows the standard but has not yet been tried on a real trainer.

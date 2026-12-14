@@ -187,7 +187,6 @@ The page uses the Tacx FE-C over Bluetooth service.
 
 - Very large GPX files, such as one of about 7.6 MB, still fail with a "maximum call stack size exceeded" error. A first fix was not enough.
 - FIT export has been checked with a standard FIT reader, but I have not yet confirmed an upload to Strava or Garmin Connect.
-- The 3D view has not yet been tried on a trainer ride. It needs WebGL, which some browsers, including some on a Raspberry Pi, do not provide.
 - The **3D trees** switch is experimental. Trees are only placed beside the road where the map shows forest, and they may appear late or not at all. The forest texture is the more reliable way to show woodland.
 - Planned: a ride-along video mode that plays a filmed route in step with your speed.
 

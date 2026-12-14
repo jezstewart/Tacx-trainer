@@ -593,11 +593,54 @@ async function send(page,label,quiet){
     if(!quiet) log(`Sent ${label}: ${hex(d)}`);
   }catch(e){ log(`Send failed (${label}): ${e.message}`); }
 }
+// ---------- FTMS: the standard Bluetooth fitness machine service used by many other trainers ----------
+let proto='fec', ftmsQueue=Promise.resolve();
+function ftmsSend(bytes,label,quiet){
+  const ch=writeChar; if(!ch) return Promise.resolve();
+  return ftmsQueue=ftmsQueue.then(async()=>{   // one write at a time
+    const d=new Uint8Array(bytes);
+    try{
+      if(ch.writeValueWithResponse) await ch.writeValueWithResponse(d); else await ch.writeValue(d);
+      if(!quiet) log(`Sent ${label}: ${hex(d)}`);
+    }catch(e){ log(`Send failed (${label}): ${e.message}`); }
+  });
+}
+const le16=v=>[v&0xFF,(v>>8)&0xFF];
+function ftmsReply(ev){
+  const d=ev.target.value; if(d.byteLength<3||d.getUint8(0)!==0x80||d.getUint8(2)===1) return;
+  log(`Trainer refused command 0x${d.getUint8(1).toString(16)} (code ${d.getUint8(2)})`);
+  lastSent=null; woLastSent=null;
+  if(d.getUint8(2)===5) ftmsSend([0x00],'request control');   // control was lost: ask again
+}
+function ftmsData(ev){   // Indoor Bike Data: the flags say which fields follow
+  const d=ev.target.value, n=d.byteLength; if(n<2) return;
+  const fl=d.getUint16(0,true); let i=2;
+  const has=b=>fl&(1<<b);
+  if(!has(0)&&i+2<=n){ trSpeed=d.getUint16(i,true)/360; i+=2; if(!(S.speedCalc&&riding)){ speedMs=trSpeed; $('speed').textContent=uSpd(speedMs).toFixed(1); } }
+  if(has(1)) i+=2;
+  if(has(2)&&i+2<=n){ curCad=Math.round(d.getUint16(i,true)/2); $('cadence').textContent=curCad; i+=2; }
+  if(has(3)) i+=2;
+  if(has(4)) i+=3;
+  if(has(5)) i+=2;
+  if(has(6)&&i+2<=n){ curPow=Math.max(0,d.getInt16(i,true)); shownPow=smoothPower(curPow); $('power').textContent=shownPow; paintPower(); }
+}
+async function setupFtms(server){
+  const svc=await server.getPrimaryService('fitness_machine');
+  const data=await svc.getCharacteristic('indoor_bike_data');
+  const ctl=await svc.getCharacteristic('fitness_machine_control_point');
+  ctl.addEventListener('characteristicvaluechanged',ftmsReply); await ctl.startNotifications();
+  data.addEventListener('characteristicvaluechanged',ftmsData); await data.startNotifications();
+  proto='ftms'; writeChar=ctl; notifyChar=data;
+  await ftmsSend([0x00],'request control');
+  await ftmsSend([0x07],'start');
+}
 function sendGrade(g,quiet){
+  if(proto==='ftms') return ftmsSend([0x11,0,0,...le16(Math.round(g*100)),40,51],`gradient ${g.toFixed(1)}%`,quiet);   // no wind, rolling 0.004, air 0.51 kg/m
   const raw=Math.round((g+200)/0.01);
   return send([0x33,0xFF,0xFF,0xFF,0xFF,raw&0xFF,(raw>>8)&0xFF,0x28],`gradient ${g.toFixed(1)}%`,quiet);
 }
 function sendTargetPower(w,quiet){
+  if(proto==='ftms') return ftmsSend([0x05,...le16(Math.round(w))],`target power ${w} W`,quiet);
   const raw=Math.round(w*4);
   return send([0x31,0xFF,0xFF,0xFF,0xFF,0xFF,raw&0xFF,(raw>>8)&0xFF],`target power ${w} W`,quiet);
 }
@@ -628,11 +671,16 @@ function setControls(on){
 let userDisc=false, resumeAfter=false, reconId=0;
 async function setupConnection(dev){
   const server=await dev.gatt.connect();
-  const svc=await server.getPrimaryService(TACX_SERVICE);
-  writeChar=await svc.getCharacteristic(TACX_WRITE);
-  notifyChar=await svc.getCharacteristic(TACX_NOTIFY);
-  notifyChar.addEventListener('characteristicvaluechanged',onData);
-  await notifyChar.startNotifications();
+  let svc=null;
+  try{ svc=await server.getPrimaryService(TACX_SERVICE); }catch(e){ if(e.name!=='NotFoundError') throw e; }
+  if(svc){
+    proto='fec';
+    writeChar=await svc.getCharacteristic(TACX_WRITE);
+    notifyChar=await svc.getCharacteristic(TACX_NOTIFY);
+    notifyChar.addEventListener('characteristicvaluechanged',onData);
+    await notifyChar.startNotifications();
+  }else await setupFtms(server);
+  log(proto==='fec'?'Using the Tacx FE-C service':'Using the FTMS service');
   setStatus(`Connected to ${dev.name}`,'ok'); setControls(true);
 }
 async function connect(){
@@ -640,7 +688,7 @@ async function connect(){
   try{
     reconId++; userDisc=false; resumeAfter=false;           // cancels any reconnection in progress
     setStatus('Choose your trainer in the pop-up...');
-    device=await navigator.bluetooth.requestDevice({filters:[{services:[TACX_SERVICE]}],optionalServices:['cycling_power','cycling_speed_and_cadence']});
+    device=await navigator.bluetooth.requestDevice({filters:[{services:[TACX_SERVICE]},{services:['fitness_machine']}],optionalServices:[TACX_SERVICE,'fitness_machine','cycling_power','cycling_speed_and_cadence']});
     device.addEventListener('gattserverdisconnected',onDisconnected);
     setStatus('Connecting...');
     await setupConnection(device);
@@ -1097,6 +1145,7 @@ function prof(){
 }
 // FE-C page 0x37, user configuration: rider weight 0.01 kg, bike weight 0.05 kg, other fields marked invalid
 function sendUserConfig(){
+  if(proto==='ftms') return;   // no matching command; the weights are still used for speed
   const p=prof(), w=Math.round(p.weight*100), b=Math.round(p.bike/0.05);
   return send([0x37,w&0xFF,(w>>8)&0xFF,0xFF,0x0F|((b&0x0F)<<4),(b>>4)&0xFF,0xFF,0x00],`weights: rider ${p.weight} kg, bike ${p.bike} kg`);
 }

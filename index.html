@@ -186,6 +186,9 @@
   th, td { text-align:right; padding:8px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
   th:first-child, td:first-child { text-align:left; }
   th { color:var(--dim); font-weight:600; }
+  #nudge { position:fixed; left:50%; top:38%; transform:translateX(-50%); z-index:5000; display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:10px; width:max-content; max-width:92vw; padding:14px 18px; border-radius:12px; background:#14181c; color:#fff; border:2px solid #f2b134; font-size:18px; box-shadow:0 6px 24px rgba(0,0,0,.5); }
+  #nudge[hidden] { display:none; }
+  #nudge button { font-size:18px; padding:10px 18px; }
 </style>
 </head>
 <body>
@@ -909,6 +912,28 @@ function calcSpeed(now,dt){
   for(let left=Math.min(dt,2);left>0;left-=0.2) speedMs=physStep(speedMs,curPow,grade,p.weight+p.bike,Math.min(0.2,left),braking);
   $('speed').textContent=uSpd(speedMs).toFixed(1);
 }
+
+// ----- reminder: pedalling, but the ride has not been started
+const nudge=document.createElement('div');
+nudge.id='nudge'; nudge.hidden=true;
+nudge.innerHTML='<span></span><button type="button">Start ride</button><button type="button">Not now</button>';
+let pedalSince=0, lastPedal=0, nudgeOff=false;
+{ const b=nudge.querySelectorAll('button');
+  b[0].onclick=()=>{ nudge.hidden=true; startRide(); };
+  b[1].onclick=()=>{ nudge.hidden=true; nudgeOff=true; }; }
+setInterval(()=>{
+  const now=performance.now(), pedalling=!!writeChar&&(curPow>20||curCad>30);
+  if(pedalling){ lastPedal=now; if(!pedalSince) pedalSince=now; }
+  else{ pedalSince=0; if(now-lastPedal>30000) nudgeOff=false; }
+  if(riding) nudgeOff=false;
+  const show=!riding&&!nudgeOff&&!!route&&pos<route.total&&!!pedalSince&&now-pedalSince>5000;
+  if(show){
+    const host=$('big').hidden?document.body:$('big'); if(nudge.parentNode!==host) host.append(nudge);   // stays visible in full screen
+    nudge.firstChild.textContent=ride?'Pedalling, but the ride is paused':"Pedalling, but the ride hasn't started";
+    nudge.querySelector('button').textContent=ride?'Resume ride':'Start ride';
+  }
+  nudge.hidden=!show;
+},500);
 
 setInterval(()=>{ // position, about 5 times a second
   const now=performance.now(), dt=(now-lastT)/1000; lastT=now;

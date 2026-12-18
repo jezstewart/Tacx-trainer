@@ -58,7 +58,7 @@
     #bigMapWrap.isst { flex:19; }
     #bigMapWrap.isst #stImg { object-position:50% 100%; }
   }
-  #stMini { position:absolute; left:10px; bottom:30px; width:clamp(150px,22vw,280px); height:clamp(120px,26vh,240px); z-index:6; border:2px solid rgba(255,255,255,.8); border-radius:10px; overflow:hidden; pointer-events:none; }
+  #stMini { --w:26vw; position:absolute; left:10px; bottom:30px; width:var(--w); height:min(calc(var(--w) * .8), 60vh); z-index:6; border:2px solid rgba(255,255,255,.8); border-radius:10px; overflow:hidden; cursor:pointer; }
   #stMini .leaflet-control-attribution { font-size:9px; line-height:1.2; }
   .stArrow { width:22px; height:22px; }
   #weekChart { width:100%; height:130px; display:block; margin:6px 0 10px; }
@@ -442,6 +442,10 @@
       <label for="unitsSel">Units</label>
       <select id="unitsSel"><option value="metric">Kilometres, km/h, metres, kg</option><option value="imperial">Miles, mph, feet, lb</option></select>
     </div>
+    <div class="row"><label for="stDensitySel">Street photos</label>
+      <select id="stDensitySel"><option value="many">Many (smoothest, most data)</option><option value="normal">Normal</option><option value="few">Few (least data)</option></select></div>
+    <div class="row"><label for="miniSizeSel">Street map</label>
+      <select id="miniSizeSel"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option><option value="xl">Extra large</option><option value="off">Off</option></select> <span class="muted">(tap the map to change its size)</span></div>
     <div class="row"><label><input type="checkbox" id="speedCalcChk"> Calculate speed from power (gravity and inertia)</label></div>
     <div class="row"><label><input type="checkbox" id="autoPauseChk"> Auto-pause when I stop pedalling</label></div>
     <div class="row"><label><input type="checkbox" id="zoneChk"> Colour the power by training zone (set the rider's FTP above)</label></div>
@@ -561,7 +565,7 @@ const PB_DURS=[[5,'5 s'],[60,'1 min'],[300,'5 min'],[1200,'20 min'],[3600,'60 mi
 const fmtHours=sec=>{ const h=Math.floor(sec/3600), m=Math.round(sec%3600/60); return h?`${h} h ${String(m).padStart(2,'0')} min`:`${m} min`; };
 const dayKey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 // ---------- Riding settings, units, power zones and smoothing ----------
-const S=Object.assign({units:'metric',speedCalc:true,autoPause:true,smooth:3,zoneColor:true,beeps:true},(()=>{ try{ return JSON.parse(localStorage.getItem('tacx.settings.v1')||'{}'); }catch(e){ return {}; } })());
+const S=Object.assign({units:'metric',stDensity:'many',miniSize:'m',speedCalc:true,autoPause:true,smooth:3,zoneColor:true,beeps:true},(()=>{ try{ return JSON.parse(localStorage.getItem('tacx.settings.v1')||'{}'); }catch(e){ return {}; } })());
 const saveS=()=>{ try{ localStorage.setItem('tacx.settings.v1',JSON.stringify(S)); }catch(e){} };
 const imp=()=>S.units==='imperial';
 const uDist=m=>imp()?m/1609.344:m/1000, uDistU=()=>imp()?'mi':'km';
@@ -1842,6 +1846,8 @@ $('hrBtn').onclick=hrConnect;
 $('unitsSel').value=S.units; $('autoPauseChk').checked=S.autoPause; $('zoneChk').checked=S.zoneColor;
 $('smoothRng').value=S.smooth; $('smoothOut').textContent=S.smooth?S.smooth+' s':'off';
 $('unitsSel').onchange=e=>{ S.units=e.target.value; saveS(); applyUnits(); };
+$('stDensitySel').value=S.stDensity; $('stDensitySel').onchange=e=>{ S.stDensity=e.target.value; saveS(); stDensity(); stQ=[]; stUpdate(); };
+$('miniSizeSel').value=S.miniSize; $('miniSizeSel').onchange=e=>{ S.miniSize=e.target.value; saveS(); miniUpdate(); };
 $('speedCalcChk').checked=S.speedCalc;
 $('speedCalcChk').onchange=e=>{ S.speedCalc=e.target.checked; saveS(); idleSince=0; if(!S.speedCalc) speedMs=trSpeed; };
 $('autoPauseChk').onchange=e=>{ S.autoPause=e.target.checked; saveS(); };
@@ -2213,6 +2219,11 @@ woSyncSelects();
 // ---------- Street photos from Mapillary ----------
 const ST={chunk:300,ahead:1500,near:20,far:60,maxHead:65,thumb:'thumb_512_url',
   secs:1.7,minGap:10,maxGap:60,queue:10,parallel:4,prime:6,retry:10000};
+const ST_DENSITY={   // how many photos to show: seconds of riding between photos, closest and furthest spacing, how many to prepare
+  few:{secs:1.7,minGap:10,maxGap:60,queue:10,parallel:4,prime:6},
+  normal:{secs:1,minGap:5,maxGap:35,queue:16,parallel:5,prime:8},
+  many:{secs:0.6,minGap:3,maxGap:25,queue:24,parallel:6,prime:10}};
+const stDensity=()=>Object.assign(ST,ST_DENSITY[S.stDensity]||ST_DENSITY.many);
 let stOn=false, stChunks=new Map(), stCur=null, stBusy=0, stNote='';
 let stQ=[], stLoading=0, stRoute=null, stLastPos=0, stStart=0;
 const stToken=()=>(S.mlyToken||'').trim();
@@ -2276,6 +2287,7 @@ async function stFetchChunk(k,store){
 }
 // choose the photos to show ahead, spaced by riding time
 function stPlan(limit){
+  stDensity();
   const gap=Math.max(ST.minGap,Math.min(ST.maxGap,speedMs*ST.secs));
   const k0=Math.floor(pos/ST.chunk), pool=[];
   for(let q=Math.max(0,k0-1);q<=k0+6;q++){
@@ -2416,9 +2428,12 @@ $('covBtn').onclick=covScan;
 
 // ----- small map in the corner of Street view: north up, arrow shows your direction
 let mini=null, miniLine=null, miniArrow=null, miniRoute=null, miniI=-1;
+const MINI_W={s:'17vw',m:'26vw',l:'38vw',xl:'52vw'};
 function miniUpdate(){
   if(!stOn) return;
   const el=$('stMini');
+  if(S.miniSize==='off'){ el.hidden=true; return; }
+  el.style.setProperty('--w',MINI_W[S.miniSize]||MINI_W.m);
   if(!route||!route.ll||typeof L==='undefined'){ el.hidden=true; return; }
   el.hidden=false;
   if(!mini){
@@ -2442,6 +2457,8 @@ function miniUpdate(){
   const a=Math.min(i,route.ll.length-2), svg=miniArrow.getElement().firstChild;
   svg.style.transform=`rotate(${bearingTo(route.ll[a],route.ll[Math.min(route.ll.length-1,a+3)])}deg)`;
 }
+
+$('stMini').onclick=()=>{ const k=Object.keys(MINI_W); S.miniSize=k[(k.indexOf(S.miniSize)+1)%k.length]; saveS(); $('miniSizeSel').value=S.miniSize; miniUpdate(); };   // tap the map to make it bigger
 
 function setStreet(on){
   if(on){

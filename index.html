@@ -49,14 +49,15 @@
   #stView { position:absolute; inset:0; display:none; background:#0d1013; }
   #bigMapWrap.isst #stView { display:block; }
   #bigMapWrap.isst #map, #bigMapWrap.isst #mapBar, #bigMapWrap.isst #bigNoMap { display:none !important; }
-  #stImg { width:100%; height:100%; object-fit:cover; display:block; }
+  #stImg, #stImg2 { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+  #stImg2 { opacity:0; }
   #stMsg { position:absolute; left:50%; bottom:18%; transform:translateX(-50%); background:rgba(0,0,0,.65); color:#fff; padding:10px 18px; border-radius:12px; font-size:1.1rem; text-align:center; max-width:80%; z-index:5; }
   #stCredit { position:absolute; left:10px; bottom:6px; color:#fff; font-size:.8rem; text-shadow:0 0 4px #000,0 0 8px #000; z-index:5; pointer-events:none; }
   #bigMapWrap #bigSt { position:absolute; bottom:10px; right:84px; z-index:1100; background:rgba(0,0,0,.6); color:#fff; border-color:rgba(255,255,255,.35); }
   #bigMapWrap #big3dStyle { right:158px; }
   @media (orientation:landscape) {   /* Street view on a wide screen: taller photo, shorter graph, keep the road in view */
     #bigMapWrap.isst { flex:19; }
-    #bigMapWrap.isst #stImg { object-position:50% 100%; }
+    #bigMapWrap.isst #stImg, #bigMapWrap.isst #stImg2 { object-position:50% 100%; }
   }
   #stMini { --w:26vw; position:absolute; left:10px; bottom:30px; width:var(--w); height:min(calc(var(--w) * .8), 60vh); z-index:6; border:2px solid rgba(255,255,255,.8); border-radius:10px; overflow:hidden; cursor:pointer; }
   #stMini .leaflet-control-attribution { font-size:9px; line-height:1.2; }
@@ -443,7 +444,8 @@
       <select id="unitsSel"><option value="metric">Kilometres, km/h, metres, kg</option><option value="imperial">Miles, mph, feet, lb</option></select>
     </div>
     <div class="row"><label for="stDensitySel">Street photos</label>
-      <select id="stDensitySel"><option value="many">Many (smoothest, most data)</option><option value="normal">Normal</option><option value="few">Few (least data)</option></select></div>
+      <select id="stDensitySel"><option value="most">Most (smoothest, most data)</option><option value="many">Many</option><option value="normal">Normal</option><option value="few">Few (least data)</option></select></div>
+    <div class="row"><label><input type="checkbox" id="stBlendChk"> Blend between street photos</label></div>
     <div class="row"><label for="miniSizeSel">Street map</label>
       <select id="miniSizeSel"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option><option value="xl">Extra large</option><option value="off">Off</option></select> <span class="muted">(tap the map to change its size)</span></div>
     <div class="row"><label><input type="checkbox" id="speedCalcChk"> Calculate speed from power (gravity and inertia)</label></div>
@@ -514,7 +516,7 @@
     <div id="bPause" hidden>Auto-paused. Start pedalling to continue.</div>
     <div id="bWoBig" hidden><div id="bWoName"></div><div id="bWoTarget"></div><div id="bWoCount"></div></div>
     <div id="map3d"></div>
-    <div id="stView"><img id="stImg" alt="Street photo"><div id="stMsg" hidden></div><div id="stCredit"></div><div id="stMini" hidden></div></div>
+    <div id="stView"><img id="stImg" alt="Street photo"><img id="stImg2" alt=""><div id="stMsg" hidden></div><div id="stCredit"></div><div id="stMini" hidden></div></div>
     <button id="bigSt">Street</button>
     <button id="big3dStyle">Topo</button>
     <button id="big3d">3D</button>
@@ -1847,6 +1849,7 @@ $('unitsSel').value=S.units; $('autoPauseChk').checked=S.autoPause; $('zoneChk')
 $('smoothRng').value=S.smooth; $('smoothOut').textContent=S.smooth?S.smooth+' s':'off';
 $('unitsSel').onchange=e=>{ S.units=e.target.value; saveS(); applyUnits(); };
 $('stDensitySel').value=S.stDensity; $('stDensitySel').onchange=e=>{ S.stDensity=e.target.value; saveS(); stDensity(); stQ=[]; stUpdate(); };
+$('stBlendChk').checked=S.stBlend!==false; $('stBlendChk').onchange=e=>{ S.stBlend=e.target.checked; saveS(); };
 $('miniSizeSel').value=S.miniSize; $('miniSizeSel').onchange=e=>{ S.miniSize=e.target.value; saveS(); miniUpdate(); };
 $('speedCalcChk').checked=S.speedCalc;
 $('speedCalcChk').onchange=e=>{ S.speedCalc=e.target.checked; saveS(); idleSince=0; if(!S.speedCalc) speedMs=trSpeed; };
@@ -2222,18 +2225,31 @@ const ST={chunk:300,ahead:1500,near:20,far:60,maxHead:65,thumb:'thumb_512_url',
 const ST_DENSITY={   // how many photos to show: seconds of riding between photos, closest and furthest spacing, how many to prepare
   few:{secs:1.7,minGap:10,maxGap:60,queue:10,parallel:4,prime:6},
   normal:{secs:1,minGap:5,maxGap:35,queue:16,parallel:5,prime:8},
-  many:{secs:0.6,minGap:3,maxGap:25,queue:24,parallel:6,prime:10}};
+  many:{secs:0.6,minGap:3,maxGap:25,queue:24,parallel:6,prime:10},
+  most:{secs:0.4,minGap:1.5,maxGap:20,queue:36,parallel:6,prime:12}};
 const stDensity=()=>Object.assign(ST,ST_DENSITY[S.stDensity]||ST_DENSITY.many);
 let stOn=false, stChunks=new Map(), stCur=null, stBusy=0, stNote='';
 let stQ=[], stLoading=0, stRoute=null, stLastPos=0, stStart=0;
 const stToken=()=>(S.mlyToken||'').trim();
 const angDiff=(a,b)=>Math.abs(((a-b+540)%360)-180);
 const stSecs=t0=>((performance.now()-t0)/1000).toFixed(1)+' s';
+let stTop=0, stFade=0;   // two photo layers: the new photo fades in over the old one
 function stShow(im){
-  const el=$('stImg'); if(!el) return;
-  stCur=im;
-  if(!im){ el.removeAttribute('src'); delete el.dataset.id; $('stCredit').textContent=''; return; }
-  if(el.dataset.id!==String(im.id)){ el.src=im.url; el.dataset.id=String(im.id); }
+  const L=[$('stImg'),$('stImg2')]; if(!L[0]) return;
+  const old=L[stTop]; stCur=im;
+  if(stFade){ clearTimeout(stFade); stFade=0; old.style.transition='none'; old.style.opacity=1; }   // finish an unfinished blend
+  if(!im){ for(const l of L){ l.removeAttribute('src'); delete l.dataset.id; l.style.opacity=0; } $('stCredit').textContent=''; return; }
+  if(old.dataset.id!==String(im.id)){
+    const nw=L[1-stTop], visible=!!old.dataset.id&&old.style.opacity!=='0'&&old.getAttribute('src');
+    nw.src=im.url; nw.dataset.id=String(im.id);
+    old.style.zIndex=1; nw.style.zIndex=2; nw.style.transition='none'; nw.style.opacity=0;
+    if(S.stBlend!==false&&visible){
+      void nw.offsetWidth;
+      nw.style.transition='opacity .25s linear'; nw.style.opacity=1;
+      stFade=setTimeout(()=>{ stFade=0; old.style.transition='none'; old.style.opacity=0; },300);
+    }else{ nw.style.opacity=1; old.style.opacity=0; }
+    stTop=1-stTop;
+  }
   $('stMsg').hidden=true;
   $('stCredit').textContent='Photo: Mapillary, CC BY-SA'+(im.user?', by @'+im.user:'');
 }
